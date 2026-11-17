@@ -1,0 +1,264 @@
+/* =========================================================
+   Expense Runway: screens after login (home for now)
+   ========================================================= */
+
+/* ---------- 1. Design tokens ---------- */
+:root {
+  --bg: #3a0606;
+  --pink-light: #fc9ad0;
+  --card: #0d0307;
+  --card-line: rgba(255, 255, 255, 0.75);
+  --muted: rgba(255, 255, 255, 0.72);
+  --button: #fcf3f7;
+  --button-text: #3a0606;
+
+  --font-display: "Instrument Serif", serif;
+  --font-ui: "Inter", system-ui, sans-serif;
+
+  --frame: 420px;
+  --gutter: 24px;
+}
+
+/* ---------- 2. Reset and page ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--bg);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  color: #fff;
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; }
+a:focus-visible,
+button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px; }
+
+.app {
+  position: relative;
+  max-width: var(--frame);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin-inline: auto;
+  overflow: hidden;
+  padding: max(28px, env(safe-area-inset-top)) var(--gutter) calc(110px + env(safe-area-inset-bottom));
+}
+
+/* ---------- 3. Header ---------- */
+.top { display: grid; }
+
+.avatar {
+  justify-self: end;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.avatar svg { display: block; width: 100%; height: 100%; fill: #fff; }
+.avatar[hidden] { display: none; }
+
+.page-title {
+  margin: 14px 0 0;
+  font: 400 34px/1.1 var(--font-display);
+}
+.avatar[hidden] + .page-title { margin-top: 58px; }
+
+.subline {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.alerts-link {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: rgba(255, 255, 255, 0.85);
+}
+.alerts-link[hidden] { display: none; }
+
+/* ---------- 4. Cards ---------- */
+.cards {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+.cards[hidden], .card[hidden] { display: none; }
+
+.card {
+  padding: 24px 21px;
+  border-radius: 21px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+}
+
+.label {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--pink-light);
+}
+
+.big-number {
+  margin: 18px 0 0;
+  font: 400 50px/1 var(--font-display);
+}
+
+.daily {
+  margin: 0;
+  font: 400 35px/1.1 var(--font-display);
+}
+
+:where(.card) p { margin: 0; }
+.card__line { margin-top: 18px !important; font-size: 14px; color: rgba(255, 255, 255, 0.85); }
+.card__small { margin-top: 12px !important; font-size: 12px; color: var(--muted); }
+
+/* budget used bar: pink is spent, white is left */
+.bar {
+  height: 7px;
+  margin-top: 14px;
+  border-radius: 99px;
+  background: #fff;
+  overflow: hidden;
+}
+.bar__fill {
+  height: 100%;
+  width: 0;
+  background: var(--pink-light);
+  border-radius: 99px 0 0 99px;
+}
+
+.bar-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Add expense card */
+.add-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    ".     insights"
+    "title title"
+    "notice plus";
+  align-items: center;
+}
+.add-card__insights { grid-area: insights; font-size: 12px; color: var(--pink-light); text-decoration: none; }
+.add-card__title { grid-area: title; margin: -4px 0 0; font: 400 21px/1.2 var(--font-ui); }
+.add-card__title a { text-decoration: none; }
+.add-card__notice { grid-area: notice; justify-self: start; margin-top: 18px; font-size: 12px; color: var(--pink-light); text-decoration: none; }
+.add-card__notice[hidden] { display: none; }
+.add-card__plus {
+  grid-area: plus;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--button);
+}
+.add-card__plus svg { width: 16px; height: 16px; stroke: #111; stroke-width: 2.4; stroke-linecap: round; }
+.add-card__insights:hover, .add-card__notice:hover { text-decoration: underline; }
+
+/* spending card */
+.spend-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 16px;
+  align-items: end;
+}
+.spend-card__lead { font-size: 14px; }
+.spend-card__star { width: 18px; height: 18px; align-self: start; fill: var(--pink-light); margin-top: -8px; }
+.spend-card__latest { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.spend-card__amount { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* one-card states: no expenses, watch your pace, budget exceeded */
+.state-card { padding: 28px 21px 36px; }
+.state-card h2 { margin: 0; font: 400 33px/1.1 var(--font-display); }
+.state-card p { margin-top: 16px; font-size: 15px; line-height: 1.35; }
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 47px;
+  margin: 28px 15px 0;
+  font: 400 16px/1 var(--font-ui);
+  color: var(--button-text);
+  background: var(--button);
+  border: 0;
+  border-radius: 999px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover { box-shadow: 0 6px 22px rgba(252, 154, 208, 0.35); }
+
+/* temporary log out link */
+.logout {
+  display: block;
+  margin: 24px auto 0;
+  padding: 8px 12px;
+  font: 400 13px/1 var(--font-ui);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ---------- 5. Loading skeleton ---------- */
+.skeleton {
+  height: 150px;
+  border-radius: 21px;
+  background: linear-gradient(90deg, #1a070c 25%, #2a0d16 50%, #1a070c 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton:nth-child(2) { height: 110px; }
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* ---------- 6. Bottom tab bar ---------- */
+.tabbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100% - 2 * var(--gutter)), calc(var(--frame) - 2 * var(--gutter)));
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 9px 8px;
+  border-radius: 28px;
+  background: var(--card);
+  z-index: 10;
+}
+
+.tabbar a {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 13px;
+  text-decoration: none;
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 14px;
+}
+.tabbar a[aria-current="page"] { color: #fff; }
+.tabbar svg { width: 22px; height: 22px; fill: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}

@@ -5,52 +5,95 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#3a0606">
     <title>Home | Expense Runway</title>
-    <!-- stand-in until the real home screen is built -->
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Instrument+Serif&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/auth.css?v=2">
+    <link rel="stylesheet" href="css/app.css?v=1">
     <script src="js/api.js?v=2"></script>
     <script>requireLogin();</script>
+    <script src="js/home.js?v=1" defer></script>
 </head>
 <body>
-<main class="screen">
-    <header class="brand">
-        <svg class="brand__icon" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M2 15 30 3 25 28 16.5 21 12 27 11 19 2 15Z"/>
-        </svg>
-        <span class="brand__name">Expense Runway</span>
+<main class="app">
+    <header class="top">
+        <a class="avatar" href="account.html" aria-label="Account">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 4a3.2 3.2 0 1 1 0 6.4A3.2 3.2 0 0 1 12 6Zm0 12.2a7.3 7.3 0 0 1-5.6-2.6C6.5 14 9.2 13.2 12 13.2s5.5.8 5.6 2.4A7.3 7.3 0 0 1 12 18.2Z"/></svg>
+        </a>
+        <h1 class="page-title" id="title">Your runway</h1>
+        <div class="subline">
+            <span id="subline"></span>
+            <a class="alerts-link" id="alerts-link" href="alerts.html" hidden>Alerts · <span id="alerts-count"></span></a>
+        </div>
     </header>
 
-    <div class="stage">
-        <section class="card card--small is-active" aria-labelledby="home-title">
-            <h1 class="title" id="home-title"><span>Hello</span><span id="home-name"></span></h1>
-            <div class="form">
-                <p class="card__text">You're logged in as <strong id="home-email"></strong>. The home screen comes next.</p>
-                <div class="actions">
-                    <button class="btn" type="button" id="logout">Log out</button>
-                </div>
-            </div>
+    <!-- loading skeleton -->
+    <div class="cards" id="loading" aria-label="Loading">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+    </div>
+
+    <!-- one-card states: no expenses, no budget, watch your pace, budget exceeded, error -->
+    <div class="cards" id="state" hidden>
+        <section class="card state-card">
+            <h2 id="state-heading"></h2>
+            <p id="state-text"></p>
+            <a class="btn" id="state-button" href="#"></a>
         </section>
     </div>
+
+    <!-- the normal home -->
+    <div class="cards" id="runway" hidden>
+        <section class="card" aria-label="Budget left">
+            <p class="label" id="status"></p>
+            <p class="big-number" id="remaining"></p>
+            <p class="card__line" id="of-budget"></p>
+            <div class="bar" role="progressbar" aria-label="Budget used" aria-valuemin="0" aria-valuemax="100" id="bar">
+                <div class="bar__fill" id="bar-fill"></div>
+            </div>
+            <div class="bar-labels"><span id="spent"></span><span id="used"></span></div>
+        </section>
+
+        <section class="card" aria-label="Daily allowance">
+            <p class="daily" id="daily"></p>
+            <p class="card__line" id="days-left"></p>
+            <p class="card__small" id="burn"></p>
+        </section>
+
+        <section class="card add-card" aria-label="Add expense">
+            <a class="add-card__insights" href="insights.html">Get AI insights →</a>
+            <h2 class="add-card__title"><a href="add-expense.html">Add Expense</a></h2>
+            <a class="add-card__notice" id="notice" href="alerts.html" hidden></a>
+            <a class="add-card__plus" href="add-expense.html" aria-label="Add expense">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>
+            </a>
+        </section>
+
+        <section class="card spend-card" id="spend-card" aria-label="Top category" hidden>
+            <span class="spend-card__lead" id="lead"></span>
+            <svg class="spend-card__star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.7 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6 12 2Z"/></svg>
+            <span class="spend-card__latest" id="latest"></span>
+            <span class="spend-card__amount" id="latest-amount"></span>
+        </section>
+    </div>
+
+    <!-- stand-in until the Account screen has Log out -->
+    <button class="logout" type="button" id="logout">Log out</button>
 </main>
-<script>
-    // first name only, so it fits the big heading
-    function showUser(user) {
-        document.getElementById('home-name').textContent = (user.name || '').split(' ')[0];
-        document.getElementById('home-email').textContent = user.email;
-    }
 
-    const saved = getUser();
-    if (saved) showUser(saved);
-    // also catches an expired token
-    api('/users/me').then(showUser).catch(() => {});
-
-    document.getElementById('logout').addEventListener('click', () => {
-        clearSession();
-        location.replace('auth.html');
-    });
-</script>
+<nav class="tabbar" aria-label="Main">
+    <a href="home.html" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1.5 12h3V21h5.5v-6h4v6h5.5v-9h3L12 3Z"/></svg>Home
+    </a>
+    <a href="budget.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm5.2 7v1.1c-1.4.2-2.2 1-2.2 2.1 0 2.8 4 1.8 4 3.2 0 .5-.5.8-1.2.8-.8 0-1.3-.3-1.4-.9H8.6c.1 1.2 1 1.9 2.6 2.1V19h1.6v-1.6c1.5-.2 2.4-1 2.4-2.2 0-2.8-4-1.8-4-3.2 0-.4.4-.7 1.1-.7.7 0 1.1.3 1.2.8h1.7c-.1-1-.9-1.7-2.1-1.9V9h-1.6Z"/></svg>Budget
+    </a>
+    <a href="history.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2 4.9l-1.4 1.4A9 9 0 1 0 13 3Zm-1 5v5l4.3 2.5.8-1.3-3.6-2.1V8H12Z"/></svg>History
+    </a>
+    <a href="analysis.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 17 6-6 4 4 7-8-2-.1V6h6v6h-2l.1-2.4L12 18.4l-4-4-4.6 4.6L2 17Z"/></svg>Analysis
+    </a>
+</nav>
 </body>
 </html>

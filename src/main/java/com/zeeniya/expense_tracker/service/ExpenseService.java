@@ -186,7 +186,8 @@ public class ExpenseService {
                 budgetSet,
                 requiredDailyAverage,
                 hasAnomaly,
-                anomalyMessage
+                anomalyMessage,
+                today
         );
     }
     //FORECAST FEATURE
