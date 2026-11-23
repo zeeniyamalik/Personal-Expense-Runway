@@ -16,7 +16,7 @@ function show(block) {
 // the one-card states: heading, text and one button
 function showState({ title, heading, text, button, href }) {
   $('title').textContent = title;
-  $('subline').textContent = 'Expense Runway';
+  $('subline').textContent = '';
   $('state-heading').textContent = heading;
   $('state-text').textContent = text;
   const link = $('state-button');
@@ -48,6 +48,15 @@ function showRunway(burn, today, alertCount, expenses, categories) {
   $('days-left').textContent = 'For the next ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') + ', including today.';
   $('burn').textContent = 'Burn rate ' + money(burn.dailyAverage) + '/day · Projected total ' + money(burn.projectedTotal);
 
+  fillExpenseCards(alertCount, expenses, categories);
+  for (const id of ['card-left', 'card-daily', 'add-card']) $(id).hidden = false;
+  $('budget-card').hidden = true;
+  $('empty-card').hidden = true;
+  show('runway');
+}
+
+// the notice and spending cards, shared by the runway and the no-budget home
+function fillExpenseCards(alertCount, expenses, categories) {
   if (alertCount > 0) {
     $('notice').textContent = alertCount + (alertCount === 1 ? ' new notice' : ' new notices') + ' to review';
     $('notice').hidden = false;
@@ -65,7 +74,19 @@ function showRunway(burn, today, alertCount, expenses, categories) {
   } else {
     $('spend-card').hidden = true;
   }
+}
 
+// no budget: the budget card leads, expenses (or the empty card) follow
+function showNoBudget(today, alertCount, expenses, categories) {
+  $('title').textContent = 'Your month';
+  $('subline').textContent = MONTH_NAMES[today.getMonth()] + ' ' + today.getFullYear();
+
+  fillExpenseCards(alertCount, expenses, categories);
+  $('card-left').hidden = true;
+  $('card-daily').hidden = true;
+  $('budget-card').hidden = false;
+  $('add-card').hidden = expenses.length === 0;
+  $('empty-card').hidden = expenses.length > 0;
   show('runway');
 }
 
@@ -100,7 +121,7 @@ async function load() {
     const alertCount = alerts.alerts.length;
     showAlertsLink(alertCount);
 
-    if (expenses.length === 0) {
+    if (expenses.length === 0 && burn.budgetSet) {
       return showState({
         title: 'No expenses yet',
         heading: 'Your month starts here',
@@ -109,15 +130,7 @@ async function load() {
         href: 'add-expense.html',
       });
     }
-    if (!burn.budgetSet) {
-      return showState({
-        title: 'Set your budget',
-        heading: 'Set your monthly budget',
-        text: 'Add a budget to see how long your money lasts this month.',
-        button: 'Set budget',
-        href: 'budget.html',
-      });
-    }
+    if (!burn.budgetSet) return showNoBudget(today, alertCount, expenses, categories);
 
     const budget = Number(burn.monthlyBudget);
     const spent = Number(burn.spentSoFar);
@@ -155,8 +168,3 @@ async function load() {
 }
 
 load();
-
-$('logout').addEventListener('click', () => {
-  clearSession();
-  location.replace('auth.html');
-});

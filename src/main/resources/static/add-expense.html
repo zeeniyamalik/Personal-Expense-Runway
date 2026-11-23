@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#3a0606">
+    <title>Add expense | Expense Runway</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/app.css?v=11">
+    <script src="js/api.js?v=3"></script>
+    <script>requireLogin();</script>
+    <script src="js/add-expense.js?v=4" defer></script>
+</head>
+<body>
+<main class="app">
+    <header class="top">
+        <a class="back" id="back" href="home.html" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6"/></svg>
+        </a>
+        <h1 class="page-title" id="title">Add expense</h1>
+        <p class="page-sub" id="subline">Capture it while it is fresh.</p>
+    </header>
+
+    <!-- 1. type a sentence -->
+    <section class="card form-card" id="view-sentence" aria-labelledby="sentence-heading">
+        <nav class="mode" aria-label="How to add">
+            <span class="mode__on" aria-current="true">Type a sentence</span>
+            <span aria-hidden="true">/</span>
+            <button type="button" id="to-manual">Manual</button>
+        </nav>
+        <h2 class="form-card__heading" id="sentence-heading">What did you spend?</h2>
+        <form id="sentence-form" novalidate>
+            <label class="field" for="sentence">Your expense</label>
+            <input class="input" id="sentence" name="sentence" type="text" maxlength="300" autocomplete="off"
+                   placeholder="Spent 450 on lunch with friends" aria-describedby="sentence-hint sentence-error">
+            <p class="hint" id="sentence-hint">Try “paid 1200 for transport yesterday”.</p>
+            <p class="error" id="sentence-error" role="alert" hidden></p>
+            <button class="btn" id="review-btn" type="submit">Review expense →</button>
+            <p class="foot">You will confirm before anything is saved.</p>
+        </form>
+    </section>
+
+    <!-- 2. review what the AI read -->
+    <section class="card form-card" id="view-review" aria-labelledby="review-label" hidden>
+        <p class="label" id="review-label">Ready to review</p>
+        <p class="big-number" id="review-amount"></p>
+        <form id="review-form" novalidate>
+            <label class="field" for="review-category-btn">Category</label>
+            <div class="select" id="review-category"></div>
+            <p class="hint" id="review-filed" hidden></p>
+
+            <label class="field" for="review-note">Description</label>
+            <input class="input" id="review-note" type="text" maxlength="255" autocomplete="off">
+
+            <label class="field" for="review-date">Date</label>
+            <div class="input date-field">
+                <span id="review-date-text"></span>
+                <input type="date" id="review-date" aria-label="Date">
+            </div>
+            <p class="hint" id="review-hint">Edit any field above if you want</p>
+            <p class="error" id="review-error" role="alert" hidden></p>
+            <button class="btn" id="confirm-btn" type="submit">Confirm &amp; save</button>
+        </form>
+    </section>
+
+    <!-- 3. manual entry -->
+    <div id="view-manual" hidden>
+        <p class="banner" id="manual-banner" role="status" hidden>Service unavailable. Add your expense manually for now.</p>
+        <section class="card form-card" aria-label="Add expense manually">
+            <nav class="mode" aria-label="How to add">
+                <span class="mode__on" aria-current="true">Manual</span>
+                <span aria-hidden="true">/</span>
+                <button type="button" id="to-sentence">Type a sentence</button>
+            </nav>
+            <form id="manual-form" novalidate>
+                <label class="field" for="manual-amount">Amount</label>
+                <input class="input" id="manual-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="450">
+
+                <label class="field" for="manual-category-btn">Category</label>
+                <div class="select" id="manual-category"></div>
+
+                <label class="field" for="manual-note">Description</label>
+                <input class="input" id="manual-note" type="text" maxlength="255" autocomplete="off" placeholder="Lunch with friends">
+
+                <label class="field" for="manual-date">Date</label>
+                <div class="input date-field">
+                    <span id="manual-date-text"></span>
+                    <input type="date" id="manual-date" aria-label="Date">
+                </div>
+                <p class="error" id="manual-error" role="alert" hidden></p>
+                <button class="btn" id="save-btn" type="submit">Save expense</button>
+            </form>
+        </section>
+    </div>
+
+    <!-- 4. saved -->
+    <section class="card state-card" id="view-saved" hidden>
+        <h2>All set</h2>
+        <p id="saved-text"></p>
+        <a class="btn" href="home.html">Done</a>
+    </section>
+
+    <!-- 5. could not save: the details stay on screen -->
+    <section class="card form-card" id="view-notsaved" aria-labelledby="notsaved-label" hidden>
+        <p class="label" id="notsaved-label">Not saved</p>
+        <p class="big-number" id="notsaved-amount"></p>
+        <dl class="details">
+            <dt>Category</dt><dd id="notsaved-category"></dd>
+            <dt>Description</dt><dd id="notsaved-note"></dd>
+            <dt>Date</dt><dd id="notsaved-date"></dd>
+        </dl>
+        <p class="error" id="notsaved-reason" role="alert"></p>
+        <p class="hint">This expense has not been added to your expense history.</p>
+        <p class="error" id="notsaved-error" role="alert" hidden></p>
+        <button class="btn" id="retry-btn" type="button">Try saving again</button>
+        <button class="btn btn--ghost" id="edit-btn" type="button">Edit details</button>
+    </section>
+
+    <!-- 6. invalid amount (the same card is reused for budgets) -->
+    <section class="card state-card" id="view-invalid" hidden>
+        <h2>Check your amount</h2>
+        <p id="invalid-text"></p>
+        <button class="btn" id="invalid-btn" type="button">Edit amount</button>
+    </section>
+</main>
+
+<!-- AI unavailable -->
+<div class="oops" id="oops" role="alertdialog" aria-labelledby="oops-title" aria-describedby="oops-text" hidden>
+    <button class="oops__close" id="oops-close" type="button" aria-label="Close">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg>
+    </button>
+    <h2 id="oops-title">Oops!</h2>
+    <p id="oops-text">Service currently unavailable…</p>
+    <button class="oops__link" id="oops-manual" type="button">Please try manually <span aria-hidden="true">→</span></button>
+</div>
+
+<nav class="tabbar" aria-label="Main">
+    <a href="home.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1.5 12h3V21h5.5v-6h4v6h5.5v-9h3L12 3Z"/></svg>Home
+    </a>
+    <a href="budget.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm5.2 7v1.1c-1.4.2-2.2 1-2.2 2.1 0 2.8 4 1.8 4 3.2 0 .5-.5.8-1.2.8-.8 0-1.3-.3-1.4-.9H8.6c.1 1.2 1 1.9 2.6 2.1V19h1.6v-1.6c1.5-.2 2.4-1 2.4-2.2 0-2.8-4-1.8-4-3.2 0-.4.4-.7 1.1-.7.7 0 1.1.3 1.2.8h1.7c-.1-1-.9-1.7-2.1-1.9V9h-1.6Z"/></svg>Budget
+    </a>
+    <a href="history.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2 4.9l-1.4 1.4A9 9 0 1 0 13 3Zm-1 5v5l4.3 2.5.8-1.3-3.6-2.1V8H12Z"/></svg>History
+    </a>
+    <a href="analysis.html">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 17 6-6 4 4 7-8-2-.1V6h6v6h-2l.1-2.4L12 18.4l-4-4-4.6 4.6L2 17Z"/></svg>Analysis
+    </a>
+</nav>
+</body>
+</html>

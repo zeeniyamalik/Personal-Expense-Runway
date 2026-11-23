@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Instrument+Serif&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/app.css?v=1">
-    <script src="js/api.js?v=2"></script>
+    <link rel="stylesheet" href="css/app.css?v=11">
+    <script src="js/api.js?v=3"></script>
     <script>requireLogin();</script>
-    <script src="js/home.js?v=1" defer></script>
+    <script src="js/home.js?v=3" defer></script>
 </head>
 <body>
 <main class="app">
@@ -42,9 +42,15 @@
         </section>
     </div>
 
-    <!-- the normal home -->
+    <!-- the normal home; without a budget the runway cards give way to the budget card -->
     <div class="cards" id="runway" hidden>
-        <section class="card" aria-label="Budget left">
+        <section class="card state-card" id="budget-card" aria-label="Set your budget" hidden>
+            <h2>Set your monthly budget</h2>
+            <p>Your budget is what Expense Runway is built around. Set it to see your daily allowance and how long your money lasts.</p>
+            <a class="btn" href="budget.html">Set budget</a>
+        </section>
+
+        <section class="card" id="card-left" aria-label="Budget left">
             <p class="label" id="status"></p>
             <p class="big-number" id="remaining"></p>
             <p class="card__line" id="of-budget"></p>
@@ -54,13 +60,19 @@
             <div class="bar-labels"><span id="spent"></span><span id="used"></span></div>
         </section>
 
-        <section class="card" aria-label="Daily allowance">
+        <section class="card" id="card-daily" aria-label="Daily allowance">
             <p class="daily" id="daily"></p>
             <p class="card__line" id="days-left"></p>
             <p class="card__small" id="burn"></p>
         </section>
 
-        <section class="card add-card" aria-label="Add expense">
+        <section class="card state-card" id="empty-card" aria-label="No expenses yet" hidden>
+            <h2>Your month starts here</h2>
+            <p>Add your first expense to start tracking.</p>
+            <a class="btn" href="add-expense.html">Add expense</a>
+        </section>
+
+        <section class="card add-card" id="add-card" aria-label="Add expense">
             <a class="add-card__insights" href="insights.html">Get AI insights →</a>
             <h2 class="add-card__title"><a href="add-expense.html">Add Expense</a></h2>
             <a class="add-card__notice" id="notice" href="alerts.html" hidden></a>
@@ -76,9 +88,6 @@
             <span class="spend-card__amount" id="latest-amount"></span>
         </section>
     </div>
-
-    <!-- stand-in until the Account screen has Log out -->
-    <button class="logout" type="button" id="logout">Log out</button>
 </main>
 
 <nav class="tabbar" aria-label="Main">

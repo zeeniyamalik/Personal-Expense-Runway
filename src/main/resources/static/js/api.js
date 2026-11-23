@@ -63,6 +63,7 @@ async function api(path, { method = 'GET', body } = {}) {
   if (response.status === 401 && !isAuthCall) {
     clearSession();
     location.replace('auth.html?session=expired');
+    return new Promise(() => {}); // stay silent until the page changes
   }
 
   throw {
