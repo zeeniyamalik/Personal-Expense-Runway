@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Instrument+Serif&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/app.css?v=11">
+    <link rel="stylesheet" href="css/app.css?v=18">
     <script src="js/api.js?v=3"></script>
     <script>requireLogin();</script>
-    <script src="js/home.js?v=3" defer></script>
+    <script src="js/home.js?v=6" defer></script>
 </head>
 <body>
 <main class="app">
@@ -50,6 +50,16 @@
             <a class="btn" href="budget.html">Set budget</a>
         </section>
 
+        <!-- spending is over the budget: red card with its label above, the rest of Home stays -->
+        <div class="exceeded" id="exceeded" hidden>
+            <p class="exceeded__label" id="exceeded-label">Budget exceeded</p>
+            <section class="card card--danger state-card" aria-labelledby="exceeded-heading">
+                <h2 id="exceeded-heading">Your budget is used up</h2>
+                <p id="exceeded-text"></p>
+                <a class="btn" href="analysis.html">Review spending</a>
+            </section>
+        </div>
+
         <section class="card" id="card-left" aria-label="Budget left">
             <p class="label" id="status"></p>
             <p class="big-number" id="remaining"></p>
@@ -61,6 +71,7 @@
         </section>
 
         <section class="card" id="card-daily" aria-label="Daily allowance">
+            <h2 class="card__heading">Per day limit</h2>
             <p class="daily" id="daily"></p>
             <p class="card__line" id="days-left"></p>
             <p class="card__small" id="burn"></p>

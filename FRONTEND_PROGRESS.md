@@ -27,6 +27,10 @@ The Figma MCP call limit on the Starter plan is used up (`get_metadata` refused 
 | Login, signup, forgot, reset (auth.html) | `auth.html`, `css/auth.css`, `js/auth.js` | `/api/auth/*` | committed earlier |
 | Add expense flow (sentence, review, manual, AI-unavailable popup, saved, not saved, invalid amount) | `add-expense.html`, `js/add-expense.js`, `css/app.css` | `POST /expenses/parse/preview`, `POST /expenses` | built 2026-11-23 from `designs-png/`; checked in headless Chrome against a mock API; not committed yet |
 | Account (details, log out with confirm) | `account.html`, `js/account.js` | `GET /users/me` | avatar on Home opens it; Log out moved here; edit profile, change password and delete account still to build |
+| Budget (this month, no budget, next month card) | `budget.html`, `js/budget.js` | `GET /expenses/burn-rate`, `GET /budgets/{month}` | built 2026-11-24, designed by me (no PNGs); checked in headless Chrome with a mock API; not committed yet |
+| Edit budget / Set budget / Next month budget / Remove | `budget-edit.html?month=YYYY-MM`, `js/budget-edit.js` | `GET/POST/PUT/DELETE /budgets` | only this and next month can be edited; amount errors are inline (empty, zero, over 1 crore); Remove asks first; red warning with a ! icon when the amount is below this month's spending (saving is not blocked) |
+| Budget history (+ empty) | `budget-history.html`, `js/budget-history.js` | `GET /budgets/history` | message and overspent flag come from the server |
+| Home: budget exceeded | `home.html`, `js/home.js`, `css/app.css` | `GET /expenses/burn-rate` | 2026-11-24: no separate screen; red "Budget used up" card with "Budget exceeded" (or "Budget reached" at exactly 100%) above it replaces the two runway cards, rest of Home stays; daily card got a small "Per day limit" heading; "% used" label right-aligned |
 | Home (5 states) | `home.html`, `css/app.css`, `js/home.js` | `GET /expenses/burn-rate`, `/alerts/active`, `/expenses?from&to`, `/expenses/summary/category?month` | commit `eacce8f`; checked in headless Chrome; no-budget Home added: budget card first, expenses below, no runway cards; Log out lives on Account |
 
 ## Screens still to build (endpoints that exist for each)
@@ -57,6 +61,8 @@ Names are from `FIGMA_DESIGN_GAPS.md`; the exact list is confirmed once the fram
 None found so far. To be rechecked against each Figma frame.
 
 ## Decisions to keep
+
+- Amounts use US-style grouping everywhere (100,000), matching the server's messages. Over budget (100% or more) is red on Budget and Home; mustard 80-99% tier was offered, not built.
 
 - Search expenses in the browser; no Undo for dismissed alerts; forecast shows the flat 3-month average (see `FIGMA_DESIGN_GAPS.md`, section D).
 - Frontend-design skill (CLAUDE.md) is not available in this session.

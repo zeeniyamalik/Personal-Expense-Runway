@@ -2,7 +2,16 @@
 
 const $ = (id) => document.getElementById(id);
 
-const money = (n) => Math.round(Number(n)).toLocaleString('en-IN');
+// computed figures (per day, projected) are rounded
+const money = (n) => Math.round(Number(n)).toLocaleString('en-US');
+
+// budget, spent and expense amounts keep their decimals, so 26500.5 is "26,500.50"
+const moneyExact = (n) => {
+  const x = Math.round(Number(n) * 100) / 100;
+  return Number.isInteger(x)
+    ? x.toLocaleString('en-US')
+    : x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
@@ -36,12 +45,12 @@ function showRunway(burn, today, alertCount, expenses, categories) {
   $('subline').textContent = MONTH_NAMES[today.getMonth()] + ' ' + today.getFullYear();
 
   $('status').textContent = 'On track · through ' + MONTHS[today.getMonth()] + ' ' + lastDay.getDate();
-  $('remaining').textContent = money(budget - spent);
-  $('of-budget').textContent = 'Remaining of ' + money(budget);
+  $('remaining').textContent = moneyExact(budget - spent);
+  $('of-budget').textContent = 'Remaining of ' + moneyExact(budget);
   const used = Math.floor((spent / budget) * 100);
   $('bar-fill').style.width = Math.min(used, 100) + '%';
   $('bar').setAttribute('aria-valuenow', Math.min(used, 100));
-  $('spent').textContent = money(spent) + ' spent';
+  $('spent').textContent = moneyExact(spent) + ' spent';
   $('used').textContent = used + '% used';
 
   $('daily').textContent = money(burn.requiredDailyAverage) + ' / day';
@@ -52,6 +61,24 @@ function showRunway(burn, today, alertCount, expenses, categories) {
   for (const id of ['card-left', 'card-daily', 'add-card']) $(id).hidden = false;
   $('budget-card').hidden = true;
   $('empty-card').hidden = true;
+  $('exceeded').hidden = true;
+  show('runway');
+}
+
+// spending is at or over the budget: the red card replaces the runway cards, the rest of Home stays
+function showExceeded(burn, today, alertCount, expenses, categories) {
+  const budget = Number(burn.monthlyBudget);
+  const spent = Number(burn.spentSoFar);
+
+  $('title').textContent = 'Your runway';
+  $('subline').textContent = MONTH_NAMES[today.getMonth()] + ' ' + today.getFullYear();
+  $('exceeded-label').textContent = spent > budget ? 'Budget exceeded' : 'Budget reached';
+  $('exceeded-text').textContent = moneyExact(spent) + ' spent of ' + moneyExact(budget) + '. Daily allowance: 0';
+
+  fillExpenseCards(alertCount, expenses, categories);
+  $('exceeded').hidden = false;
+  $('add-card').hidden = false;
+  for (const id of ['card-left', 'card-daily', 'budget-card', 'empty-card']) $(id).hidden = true;
   show('runway');
 }
 
@@ -69,7 +96,7 @@ function fillExpenseCards(alertCount, expenses, categories) {
     const top = categories[0];
     $('lead').textContent = top.category + ' leads spending · ' + Math.round(top.percentage) + '%';
     $('latest').textContent = 'Latest · ' + (expenses[0].note || expenses[0].category);
-    $('latest-amount').textContent = 'Rs. ' + money(expenses[0].amount);
+    $('latest-amount').textContent = 'Rs. ' + moneyExact(expenses[0].amount);
     $('spend-card').hidden = false;
   } else {
     $('spend-card').hidden = true;
@@ -87,6 +114,7 @@ function showNoBudget(today, alertCount, expenses, categories) {
   $('budget-card').hidden = false;
   $('add-card').hidden = expenses.length === 0;
   $('empty-card').hidden = expenses.length > 0;
+  $('exceeded').hidden = true;
   show('runway');
 }
 
@@ -134,20 +162,12 @@ async function load() {
 
     const budget = Number(burn.monthlyBudget);
     const spent = Number(burn.spentSoFar);
-    if (spent >= budget) {
-      return showState({
-        title: 'Budget exceeded',
-        heading: 'Your budget is used up',
-        text: money(spent) + ' spent of ' + money(budget) + '. Daily allowance: 0',
-        button: 'Review spending',
-        href: 'analysis.html',
-      });
-    }
+    if (spent >= budget) return showExceeded(burn, today, alertCount, expenses, categories);
     if (burn.overBudget) {
       return showState({
         title: 'Watch your pace',
         heading: 'Spending too fast',
-        text: 'Projected: ' + money(burn.projectedTotal) + ' against a ' + money(budget) + ' budget. Slow your daily spending.',
+        text: 'Projected: ' + money(burn.projectedTotal) + ' against a ' + moneyExact(budget) + ' budget. Slow your daily spending.',
         button: 'Review budget',
         href: 'budget.html',
       });

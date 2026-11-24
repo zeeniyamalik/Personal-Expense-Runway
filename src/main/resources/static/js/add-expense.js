@@ -27,8 +27,8 @@ let aiDown = false;
 const money = (n) => {
   const x = Number(n);
   return Number.isInteger(x)
-    ? x.toLocaleString('en-IN')
-    : x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    ? x.toLocaleString('en-US')
+    : x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
 function todayISO() {
