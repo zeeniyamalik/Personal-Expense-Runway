@@ -5,6 +5,7 @@
 /* ---------- 1. Design tokens ---------- */
 :root {
   --bg: #3a0606;
+  --pink-glow: #da5ba4;
   --pink-light: #fc9ad0;
   --card: #0d0307;
   --card-line: rgba(255, 255, 255, 0.75);
@@ -32,7 +33,6 @@ body {
   margin: 0;
   font-family: var(--font-ui);
   color: #fff;
-  background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -48,6 +48,22 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
   margin-inline: auto;
   overflow: hidden;
   padding: max(28px, env(safe-area-inset-top)) var(--gutter) calc(110px + env(safe-area-inset-bottom));
+}
+
+/* page background: maroon with a soft pink bloom off the right edge, fixed behind the scroll */
+.app::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: min(100vw, var(--frame));
+  transform: translateX(-50%);
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 63% 37% at 100% 44%,
+    var(--pink-glow) 0%, var(--pink-glow) 62%,
+    rgba(218, 91, 164, 0.5) 80%, rgba(218, 91, 164, 0) 100%);
 }
 
 /* ---------- 3. Header ---------- */
@@ -132,6 +148,10 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
 :where(.card) p { margin: 0; }
 .card__line { margin-top: 18px !important; font-size: 14px; color: rgba(255, 255, 255, 0.85); }
 .card__small { margin-top: 12px !important; font-size: 12px; color: var(--muted); }
+#burn { font-size: 14px; color: var(--pink-light); }
+.card__help { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 16px; font-size: 13px; color: var(--pink-light); text-decoration: none; }
+.card__help svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.card__help:hover { text-decoration: underline; }
 
 /* budget used bar: pink is spent, white is left */
 .bar {
@@ -193,6 +213,8 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
   align-items: end;
 }
 .spend-card__lead { font-size: 14px; }
+.spend-card__second { grid-column: 1 / -1; margin-top: -6px; font-size: 14px; }
+.spend-card__second[hidden] { display: none; }
 .spend-card__star { width: 18px; height: 18px; align-self: start; justify-self: end; fill: var(--pink-light); margin-top: -8px; }
 .spend-card__latest { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .spend-card__amount { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -256,7 +278,7 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
 
 .hint { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
 .error { margin: 12px 0 0; font-size: 13px; color: var(--pink-light); }
-.error[hidden], .hint[hidden], .banner[hidden] { display: none; }
+.error[hidden], .hint[hidden], .banner[hidden], .toast[hidden] { display: none; }
 /* red warning line with a "!" in a circle; --danger is defined with the exceeded card */
 .hint--warn { display: flex; gap: 8px; align-items: flex-start; color: var(--danger); }
 .hint--warn svg { flex: none; width: 16px; height: 16px; margin-top: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
@@ -309,6 +331,26 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
   border-radius: 12px;
 }
 .banner + .form-card { margin-top: 12px; }
+
+/* "Expense deleted." floats over the page near eye level, then fades out after 3 seconds */
+.toast {
+  position: fixed;
+  top: 26vh;
+  left: 50%;
+  z-index: 20;
+  max-width: calc(100vw - 48px);
+  margin: 0;
+  padding: 12px 20px;
+  font-size: 14px;
+  color: var(--danger);
+  background: #2c0609;
+  border: 1px solid var(--danger);
+  border-radius: 999px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+.toast.is-leaving { opacity: 0; }
 
 .details { margin: 0 0 4px; }
 .details dt { margin-top: 14px; font-size: 12px; color: var(--muted); }
@@ -371,6 +413,100 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
 .month-card__result { text-align: right; }
 .month-card__result.is-over { color: var(--pink-light); }
 
+/* ---------- 4d. History and expense details ---------- */
+.search { position: relative; margin-top: 20px; }
+.search .input { padding-left: 40px; }
+.search svg { position: absolute; left: 14px; top: 50%; width: 16px; height: 16px; margin-top: -8px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  font: 400 13px/1 var(--font-ui);
+  color: #fff;
+  background: transparent;
+  border: 1px solid var(--card-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.pill::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.pill.is-set { color: var(--pink-light); border-color: var(--pink-light); }
+.pill:hover { background: rgba(255, 255, 255, 0.08); }
+
+.filters + .cards { margin-top: 20px; }
+#list { margin-top: 4px; }
+
+/* one day: its name and total above, its expenses inside one card */
+.day { margin-top: 24px; }
+.day__head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 10px; }
+.day__name { margin: 0; font: 400 24px/1.1 var(--font-display); }
+.day__total { font-size: 12px; color: var(--muted); }
+.day__card { padding: 0; overflow: hidden; }
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 14px;
+  align-items: center;
+  padding: 14px 21px;
+  text-decoration: none;
+}
+.row + .row { border-top: 1px solid rgba(255, 255, 255, 0.14); }
+.row__note { grid-column: 1; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.row__cat { grid-column: 1; margin-top: 4px; font-size: 12px; color: var(--pink-light); }
+.row__amount { grid-column: 2; grid-row: 1 / span 2; font: 400 22px/1 var(--font-display); white-space: nowrap; }
+.row:hover { background: rgba(255, 255, 255, 0.06); }
+.row:focus-visible { outline-offset: -3px; background: rgba(255, 255, 255, 0.06); }
+
+.banner + .search { margin-top: 12px; }
+
+/* bottom sheet for the month and category pickers */
+.sheet {
+  width: 100%;
+  max-width: var(--frame);
+  max-height: 75vh;
+  margin: auto auto 0;
+  padding: 0;
+  color: #fff;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  border-bottom: 0;
+  border-radius: 28px 28px 0 0;
+}
+.sheet::backdrop { background: rgba(0, 0, 0, 0.6); }
+.sheet__body { padding: 24px var(--gutter) max(24px, env(safe-area-inset-bottom)); }
+.sheet__title { margin: 0 0 10px; font: 400 28px/1.1 var(--font-display); }
+.sheet__list { max-height: 55vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.sheet__opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 15px 2px;
+  font: 400 15px/1.2 var(--font-ui);
+  color: #fff;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
+.sheet__opt:hover { background: rgba(255, 255, 255, 0.06); }
+.sheet__opt[aria-current="true"] { color: var(--pink-light); }
+.sheet__opt svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* no extra gap above the first line in these two cards */
+#saved-note[hidden] + .big-number { margin-top: 0; }
+#edit-form > .field:first-child { margin-top: 0; }
+
+/* delete is red: a quiet link on the details, a filled button on the confirm */
+.text-link--danger { color: var(--danger); }
+.btn--danger { color: #2c0609; background: var(--danger); }
+.state-card .error { margin: 16px 0 0; }
+
 /* ---------- 5. Loading skeleton ---------- */
 .skeleton {
   height: 150px;
@@ -413,3 +549,10 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
 }
+
+/* ---------- 6. How it works ---------- */
+.how { display: grid; gap: 14px; margin-top: 24px; }
+.how .card h2 { margin: 0 0 10px; font: 400 24px/1.1 var(--font-display); }
+.how .card p { font-size: 14px; line-height: 1.5; color: rgba(255, 255, 255, 0.85); }
+.how .card p + p { margin-top: 10px; }
+.how .card b { font-weight: 600; color: var(--pink-light); }

@@ -71,7 +71,7 @@ function updateSpentWarning() {
   const amount = parseAmount($('amount').value);
   const under = spentSoFar > 0 && amount > 0 && amount < spentSoFar;
   $('spent-warning-text').textContent = under
-    ? "You've already spent Rs " + money(spentSoFar) + ' this month. This budget will show as exceeded.'
+    ? "You've already spent Rs. " + money(spentSoFar) + ' this month. This budget will show as exceeded.'
     : '';
   $('spent-warning').hidden = !under;
 }

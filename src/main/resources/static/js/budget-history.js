@@ -41,8 +41,8 @@ function monthCard(item) {
   card.className = 'card month-card';
   card.append(
     el('h2', 'month-card__name', MONTH_NAMES[month - 1] + ' ' + year),
-    el('span', 'month-card__budget', 'Budget Rs ' + money(item.budget)),
-    el('span', 'month-card__spent', 'Spent Rs ' + money(item.spent)),
+    el('span', 'month-card__budget', 'Budget Rs. ' + money(item.budget)),
+    el('span', 'month-card__spent', 'Spent Rs. ' + money(item.spent)),
     el('span', 'month-card__result' + (item.overspent ? ' is-over' : ''), item.message),
   );
   return card;

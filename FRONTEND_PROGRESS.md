@@ -30,6 +30,9 @@ The Figma MCP call limit on the Starter plan is used up (`get_metadata` refused 
 | Budget (this month, no budget, next month card) | `budget.html`, `js/budget.js` | `GET /expenses/burn-rate`, `GET /budgets/{month}` | built 2026-11-24, designed by me (no PNGs); checked in headless Chrome with a mock API; not committed yet |
 | Edit budget / Set budget / Next month budget / Remove | `budget-edit.html?month=YYYY-MM`, `js/budget-edit.js` | `GET/POST/PUT/DELETE /budgets` | only this and next month can be edited; amount errors are inline (empty, zero, over 1 crore); Remove asks first; red warning with a ! icon when the amount is below this month's spending (saving is not blocked) |
 | Budget history (+ empty) | `budget-history.html`, `js/budget-history.js` | `GET /budgets/history` | message and overspent flag come from the server |
+| History (list, empty, no matches, couldn't load, month and category sheets) | `history.html`, `js/history.js`, `css/app.css` | `GET /expenses?category&from&to`, `GET /expenses/summary/monthly` | built 2026-11-25, designed by me (no PNGs); one card per day with the day's total; month and category filter on the server, search in the browser; month and category are kept for the tab session; checked in headless Chrome with a mock API |
+| Expense details, edit, delete, not found | `expense.html?id=`, `js/expense.js` | `GET/PUT/DELETE /expenses/{id}` | edit reuses the Add expense fields; inline errors; delete asks first and returns to History with "Expense deleted."; an expense that no longer exists shows "This expense no longer exists." |
+| Shared expense form code | `js/expense-parts.js` | none | category list and dropdown, date field, amount check, `money`, `longDate`; moved out of `add-expense.js` |
 | Home: budget exceeded | `home.html`, `js/home.js`, `css/app.css` | `GET /expenses/burn-rate` | 2026-11-24: no separate screen; red "Budget used up" card with "Budget exceeded" (or "Budget reached" at exactly 100%) above it replaces the two runway cards, rest of Home stays; daily card got a small "Per day limit" heading; "% used" label right-aligned |
 | Home (5 states) | `home.html`, `css/app.css`, `js/home.js` | `GET /expenses/burn-rate`, `/alerts/active`, `/expenses?from&to`, `/expenses/summary/category?month` | commit `eacce8f`; checked in headless Chrome; no-budget Home added: budget card first, expenses below, no runway cards; Log out lives on Account |
 
@@ -51,7 +54,7 @@ Names are from `FIGMA_DESIGN_GAPS.md`; the exact list is confirmed once the fram
 **Bottom tabs**
 - Home: done
 - Budget: as above
-- History: `GET /expenses?category&from&to`, `GET /expenses/{id}`, `PUT /expenses/{id}`, `DELETE /expenses/{id}` (search filters in the browser)
+- History: done (see Done)
 - Analysis: `GET /expenses/summary/category?month`, `/expenses/summary/monthly`, `/expenses/forecast`, `GET /ai/insights`
 - Alerts: `GET /alerts/active`, `PUT /alerts/{id}/dismiss`
 - Account: `GET/PUT /users/me`, `PUT /users/me/password`, `DELETE /users/me`

@@ -71,11 +71,11 @@ async function load() {
     const used = Math.floor((spent / budget) * 100);
 
     $('month-label').textContent = MONTH_NAMES[month - 1] + ' budget';
-    $('amount').textContent = 'Rs ' + money(budget);
+    $('amount').textContent = 'Rs. ' + money(budget);
     // spent == budget reads "Budget reached", like Home
     $('left').textContent = spent > budget
-      ? 'Rs ' + money(spent - budget) + ' over budget'
-      : spent === budget ? 'Budget reached' : 'Rs ' + money(budget - spent) + ' left to spend';
+      ? 'Rs. ' + money(spent - budget) + ' over budget'
+      : spent === budget ? 'Budget reached' : 'Rs. ' + money(budget - spent) + ' left to spend';
     // at or over the budget: the percentage, the line above the bar and the bar turn red
     for (const id of ['used', 'left', 'bar-fill']) $(id).classList.toggle('is-over', spent >= budget);
     $('bar-fill').style.width = Math.min(used, 100) + '%';
@@ -101,7 +101,7 @@ async function load() {
       nextButton.onclick = (e) => { e.preventDefault(); load(); };
     } else {
       $('next-text').textContent = next
-        ? nextName + ' budget is Rs ' + money(next.amount) + '.'
+        ? nextName + ' budget is Rs. ' + money(next.amount) + '.'
         : nextName + ' has no budget yet. Set it before the month starts.';
       nextButton.textContent = next ? 'Edit ' + nextName + ' budget' : 'Set ' + nextName + ' budget';
       nextButton.href = 'budget-edit.html?month=' + nextKey;

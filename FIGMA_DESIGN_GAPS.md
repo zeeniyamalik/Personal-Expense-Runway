@@ -112,5 +112,6 @@ The Figma work (sections A to C) is still to do; this tracks what the app alread
 | A2 Password checklist | built for signup and set new password; change password comes with Account |
 | A4 Login error line and "Session ended" banner | built |
 | B1 to B5 Forgot password flow | built, tested with a real email |
+| B13 to B18 Expense history states, month and category sheets, expense not found | built (history.html, expense.html) |
 | B32 Session expired | built |
 | Everything else | backend ready, screens not built yet |

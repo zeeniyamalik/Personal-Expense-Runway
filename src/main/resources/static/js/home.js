@@ -95,6 +95,9 @@ function fillExpenseCards(alertCount, expenses, categories) {
   if (categories.length > 0 && expenses.length > 0) {
     const top = categories[0];
     $('lead').textContent = top.category + ' leads spending · ' + Math.round(top.percentage) + '%';
+    const next = categories[1];
+    $('second').hidden = !next;
+    if (next) $('second').textContent = next.category + ' follows · ' + Math.round(next.percentage) + '%';
     $('latest').textContent = 'Latest · ' + (expenses[0].note || expenses[0].category);
     $('latest-amount').textContent = 'Rs. ' + moneyExact(expenses[0].amount);
     $('spend-card').hidden = false;
