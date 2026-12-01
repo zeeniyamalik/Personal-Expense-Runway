@@ -56,7 +56,9 @@ function showRunway(burn, today, alertCount, expenses, categories) {
   $('daily').textContent = money(burn.requiredDailyAverage) + ' / day';
   $('days-left').textContent = 'For the next ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') + ', including today.';
   $('burn').hidden = false;
-  $('burn').textContent = 'Burn rate ' + money(burn.dailyAverage) + '/day · Projected total ' + money(burn.projectedTotal);
+  // the first days of a month say little about the pace, so the projection waits a week (same as the server)
+  const projection = today.getDate() >= 7 ? ' · Projected total ' + money(burn.projectedTotal) : '';
+  $('burn').textContent = 'Burn rate ' + money(burn.dailyAverage) + '/day' + projection;
 
   fillExpenseCards(alertCount, expenses, categories);
   for (const id of ['card-left', 'card-daily', 'add-card']) $(id).hidden = false;

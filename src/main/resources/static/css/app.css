@@ -630,3 +630,7 @@ button:focus-visible { outline: 2px solid var(--pink-light); outline-offset: 3px
 .pw__toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pw__toggle .eye-off, .pw__toggle[aria-pressed="true"] .eye { display: none; }
 .pw__toggle[aria-pressed="true"] .eye-off { display: block; }
+
+/* the help link that sits straight on the page background needs its own backing to stay readable */
+.card__help--page { width: fit-content; margin: 20px 0 0 auto; padding: 9px 16px; color: #fff; background: rgba(13, 3, 7, 0.82); border: 1px solid var(--card-line); border-radius: 999px; }
+.card__help--page svg { stroke: var(--pink-light); }
