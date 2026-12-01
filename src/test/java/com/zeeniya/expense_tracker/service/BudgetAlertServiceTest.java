@@ -115,6 +115,19 @@ class BudgetAlertServiceTest {
     }
 
     @Test
+    void check_refreshesActiveOverBudgetMessage_whenNumbersChange() {
+        BudgetAlert old = new BudgetAlert(currentMonth, AlertType.OVER_BUDGET, "old numbers", null);
+        when(budgetAlertRepository.findByMonthAndDismissedFalseAndUserId(currentMonth, 1L)).thenReturn(List.of(old));
+        when(expenseService.getBurnRate(currentUser)).thenReturn(burnRate(true));
+        when(budgetAlertRepository.existsByMonthAndTypeAndUserId(currentMonth, AlertType.OVER_BUDGET, 1L)).thenReturn(true);
+
+        budgetAlertService.checkBurnRateAndCreateAlert(currentUser);
+
+        assertThat(old.getMessage()).contains("6000.00");
+        verify(budgetAlertRepository).save(old);
+    }
+
+    @Test
     void check_removesActiveOverBudgetAlert_whenBackUnderBudget() {
         BudgetAlert overBudget = alert(AlertType.OVER_BUDGET, null);
         when(budgetAlertRepository.findByMonthAndDismissedFalseAndUserId(currentMonth, 1L)).thenReturn(List.of(overBudget));

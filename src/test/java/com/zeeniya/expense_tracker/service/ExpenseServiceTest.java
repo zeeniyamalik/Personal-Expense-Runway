@@ -332,6 +332,41 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void getBurnRate_doesNotFlagPace_inTheFirstDaysOfTheMonth() {
+        LocalDate day3 = YearMonth.now().atDay(3);
+        // 5000 in 3 days would project to 51666, far over the 20000 budget
+        stubBurnRate(day3, "20000.00", "5000.00");
+
+        assertThat(expenseService.getBurnRate(currentUser, day3).isOverBudget()).isFalse();
+    }
+
+    @Test
+    void getBurnRate_flagsPace_fromDaySeven() {
+        LocalDate day7 = YearMonth.now().atDay(7);
+        stubBurnRate(day7, "20000.00", "5000.00");
+
+        assertThat(expenseService.getBurnRate(currentUser, day7).isOverBudget()).isTrue();
+    }
+
+    @Test
+    void getBurnRate_flagsOverBudget_inTheFirstDays_whenTheBudgetIsAlreadyUsedUp() {
+        LocalDate day2 = YearMonth.now().atDay(2);
+        stubBurnRate(day2, "20000.00", "20000.00");
+
+        assertThat(expenseService.getBurnRate(currentUser, day2).isOverBudget()).isTrue();
+    }
+
+    private void stubBurnRate(LocalDate spendDate, String budgetAmount, String spentAmount) {
+        YearMonth month = YearMonth.from(spendDate);
+        Budget budget = new Budget(month, new BigDecimal(budgetAmount));
+        Expense expense = new Expense("Shopping", new BigDecimal(spentAmount), spendDate, "");
+        budget.setUser(currentUser);
+        expense.setUser(currentUser);
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(expense));
+        when(budgetRepository.findByMonthAndUserId(month, currentUser.getId())).thenReturn(Optional.of(budget));
+    }
+
+    @Test
     void getBurnRate_flagsBudgetNotSet_whenNoBudgetExistsForCurrentMonth() {
         YearMonth currentMonth = YearMonth.now();
 

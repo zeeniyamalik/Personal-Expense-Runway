@@ -47,6 +47,7 @@ public class BudgetAlert {
     public AlertType getType() { return type; }
     public Long getExpenseId() { return expenseId; }
     public String getMessage() { return message; }
+    public void setMessage(String message) { this.message = message; }
     public boolean isDismissed() { return dismissed; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 

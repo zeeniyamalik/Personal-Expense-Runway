@@ -19,6 +19,8 @@ import java.util.*;
 
 @Service
 public class ExpenseService {
+    private static final int MIN_DAYS_FOR_PACE_WARNING = 7;
+
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
 
@@ -139,8 +141,12 @@ public class ExpenseService {
 
     //BURN RATE WARNING FEATURE
     public BurnRateWarning getBurnRate(User currentUser) {
+        return getBurnRate(currentUser, LocalDate.now());
+    }
+
+    // the date is a parameter so tests can pick the day of the month
+    BurnRateWarning getBurnRate(User currentUser, LocalDate today) {
         List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
-        LocalDate today = LocalDate.now();
         int daysPassed = today.getDayOfMonth();
         int daysInMonth = today.lengthOfMonth();
         YearMonth currentMonth = YearMonth.from(today);
@@ -162,7 +168,9 @@ public class ExpenseService {
 
         boolean budgetSet = budget != null;
         BigDecimal monthlyBudget = budgetSet ? budget.getAmount() : BigDecimal.ZERO;
-        boolean isOverBudget = budgetSet && projectedTotal.compareTo(monthlyBudget) > 0;
+        // the first days of a month say little about the pace, so wait a week unless the budget is already used up
+        boolean enoughDays = daysPassed >= MIN_DAYS_FOR_PACE_WARNING || spentSoFar.compareTo(monthlyBudget) >= 0;
+        boolean isOverBudget = budgetSet && enoughDays && projectedTotal.compareTo(monthlyBudget) > 0;
 
         // Required daily average
         BigDecimal requiredDailyAverage = null;

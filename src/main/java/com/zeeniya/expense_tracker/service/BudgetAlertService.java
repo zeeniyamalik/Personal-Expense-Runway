@@ -49,10 +49,18 @@ public class BudgetAlertService {
 
         BurnRateWarning burnRate = expenseService.getBurnRate(currentUser);
         if (burnRate.isOverBudget()) {
+            String message = "You're projected to spend Rs." + burnRate.getProjectedTotal()
+                    + " this month, over your budget of Rs." + burnRate.getMonthlyBudget() + "!";
             if (!budgetAlertRepository.existsByMonthAndTypeAndUserId(currentMonth, AlertType.OVER_BUDGET, userId)) {
-                String message = "You're projected to spend Rs." + burnRate.getProjectedTotal()
-                        + " this month, over your budget of Rs." + burnRate.getMonthlyBudget() + "!";
                 save(new BudgetAlert(currentMonth, AlertType.OVER_BUDGET, message, null), currentUser);
+            } else {
+                // an active alert keeps the latest numbers
+                for (BudgetAlert alert : activeAlerts) {
+                    if (alert.getType() == AlertType.OVER_BUDGET && !message.equals(alert.getMessage())) {
+                        alert.setMessage(message);
+                        budgetAlertRepository.save(alert);
+                    }
+                }
             }
         } else {
             for (BudgetAlert alert : activeAlerts) {
