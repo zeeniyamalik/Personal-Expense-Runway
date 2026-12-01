@@ -31,6 +31,45 @@ function longDate(iso) {
   return d + ' ' + MONTH_NAMES[m - 1] + ' ' + y;
 }
 
+const CHECK = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10.5 4 4 8-9"/></svg>';
+const pad = (n) => String(n).padStart(2, '0');
+const thisMonth = () => todayISO().slice(0, 7);
+
+// "2026-11" -> "November 2026"
+function monthName(key) {
+  const [y, m] = key.split('-').map(Number);
+  return MONTH_NAMES[m - 1] + ' ' + y;
+}
+
+// small helper so every node is built with textContent, never innerHTML
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// bottom sheet with a list of choices (the page has a <dialog id="sheet">)
+function openSheet(title, options, selected, onPick) {
+  $('sheet-title').textContent = title;
+  $('sheet-list').replaceChildren(...options.map((option) => {
+    const item = document.createElement('li');
+    const button = el('button', 'sheet__opt', option.label);
+    button.type = 'button';
+    if (option.value === selected) {
+      button.setAttribute('aria-current', 'true');
+      button.insertAdjacentHTML('beforeend', CHECK);
+    }
+    button.addEventListener('click', () => {
+      $('sheet').close();
+      onPick(option.value);
+    });
+    item.append(button);
+    return item;
+  }));
+  $('sheet').showModal();
+}
+
 // ---------- category dropdown ----------
 // open: the other categories list under the chosen one, inside the same box
 function makeSelect(root, onChange) {
@@ -125,4 +164,19 @@ function checkAmount(raw) {
   const n = Number(raw);
   if (n <= 0) return 'zero';
   return n > MAX_AMOUNT ? 'max' : null;
+}
+
+// loading / state / content blocks used by the simple one-card pages
+function show(block) {
+  for (const id of ['loading', 'state', 'content']) $(id).hidden = id !== block;
+}
+
+function showState({ heading, text, button, href, onClick }) {
+  $('state-heading').textContent = heading;
+  $('state-text').textContent = text;
+  const link = $('state-button');
+  link.textContent = button;
+  link.href = href || '#';
+  link.onclick = href ? null : (e) => { e.preventDefault(); onClick(); };
+  show('state');
 }

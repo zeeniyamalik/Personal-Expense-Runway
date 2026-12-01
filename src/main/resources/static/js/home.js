@@ -55,12 +55,12 @@ function showRunway(burn, today, alertCount, expenses, categories) {
 
   $('daily').textContent = money(burn.requiredDailyAverage) + ' / day';
   $('days-left').textContent = 'For the next ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') + ', including today.';
+  $('burn').hidden = false;
   $('burn').textContent = 'Burn rate ' + money(burn.dailyAverage) + '/day · Projected total ' + money(burn.projectedTotal);
 
   fillExpenseCards(alertCount, expenses, categories);
   for (const id of ['card-left', 'card-daily', 'add-card']) $(id).hidden = false;
   $('budget-card').hidden = true;
-  $('empty-card').hidden = true;
   $('exceeded').hidden = true;
   show('runway');
 }
@@ -78,7 +78,7 @@ function showExceeded(burn, today, alertCount, expenses, categories) {
   fillExpenseCards(alertCount, expenses, categories);
   $('exceeded').hidden = false;
   $('add-card').hidden = false;
-  for (const id of ['card-left', 'card-daily', 'budget-card', 'empty-card']) $(id).hidden = true;
+  for (const id of ['card-left', 'card-daily', 'budget-card']) $(id).hidden = true;
   show('runway');
 }
 
@@ -106,17 +106,20 @@ function fillExpenseCards(alertCount, expenses, categories) {
   }
 }
 
-// no budget: the budget card leads, expenses (or the empty card) follow
+// no budget: the budget card leads, then a daily limit placeholder, then expenses
 function showNoBudget(today, alertCount, expenses, categories) {
   $('title').textContent = 'Your month';
   $('subline').textContent = MONTH_NAMES[today.getMonth()] + ' ' + today.getFullYear();
 
   fillExpenseCards(alertCount, expenses, categories);
+  // the limit needs a budget, so a line stands in for the number
+  $('daily').textContent = 'Your limit shows here';
+  $('days-left').textContent = 'Add a budget and it works out what you can spend each day.';
+  $('burn').hidden = true;
   $('card-left').hidden = true;
-  $('card-daily').hidden = true;
+  $('card-daily').hidden = false;
   $('budget-card').hidden = false;
-  $('add-card').hidden = expenses.length === 0;
-  $('empty-card').hidden = expenses.length > 0;
+  $('add-card').hidden = false;
   $('exceeded').hidden = true;
   show('runway');
 }
@@ -152,15 +155,6 @@ async function load() {
     const alertCount = alerts.alerts.length;
     showAlertsLink(alertCount);
 
-    if (expenses.length === 0 && burn.budgetSet) {
-      return showState({
-        title: 'No expenses yet',
-        heading: 'Your month starts here',
-        text: 'Add your first expense to start tracking.',
-        button: 'Add expense',
-        href: 'add-expense.html',
-      });
-    }
     if (!burn.budgetSet) return showNoBudget(today, alertCount, expenses, categories);
 
     const budget = Number(burn.monthlyBudget);

@@ -3,10 +3,6 @@
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STORE_KEY = 'runway.history';
-const CHECK = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10.5 4 4 8-9"/></svg>';
-
-const pad = (n) => String(n).padStart(2, '0');
-const thisMonth = () => todayISO().slice(0, 7);
 
 // month is "2026-11" or "all"; category is "" for all
 let filters = { month: thisMonth(), category: '' };
@@ -26,23 +22,9 @@ function saveFilters() {
   try { sessionStorage.setItem(STORE_KEY, JSON.stringify(filters)); } catch { /* not saved */ }
 }
 
-// "2026-11" -> "November 2026"
-function monthName(key) {
-  const [y, m] = key.split('-').map(Number);
-  return MONTH_NAMES[m - 1] + ' ' + y;
-}
-
 const round2 = (n) => Math.round(n * 100) / 100;
 const total = (list) => round2(list.reduce((sum, e) => sum + Number(e.amount), 0));
 const count = (n) => n + (n === 1 ? ' expense' : ' expenses');
-
-// small helper so every node is built with textContent, never innerHTML
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 function show(block) {
   for (const id of ['loading', 'state', 'list']) $(id).hidden = id !== block;
@@ -186,25 +168,6 @@ async function load() {
 }
 
 // ---------- pickers ----------
-function openSheet(title, options, selected, onPick) {
-  $('sheet-title').textContent = title;
-  $('sheet-list').replaceChildren(...options.map((option) => {
-    const item = document.createElement('li');
-    const button = el('button', 'sheet__opt', option.label);
-    button.type = 'button';
-    if (option.value === selected) {
-      button.setAttribute('aria-current', 'true');
-      button.insertAdjacentHTML('beforeend', CHECK);
-    }
-    button.addEventListener('click', () => {
-      $('sheet').close();
-      onPick(option.value);
-    });
-    item.append(button);
-    return item;
-  }));
-  $('sheet').showModal();
-}
 
 // months that have expenses, newest first; this month is always there
 async function loadMonths() {
@@ -269,5 +232,12 @@ if (new URLSearchParams(location.search).has('deleted')) {
   history.replaceState(null, '', 'history.html');
 }
 
-loadMonths();
-load();
+// a new month has no expenses yet, so show the latest month that has some
+async function start() {
+  await loadMonths();
+  if (months && months.length > 0 && filters.month === thisMonth() && !months.includes(filters.month)) {
+    filters.month = months[0];
+  }
+  load();
+}
+start();

@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Instrument+Serif&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/app.css?v=24">
+    <link rel="stylesheet" href="css/app.css?v=27">
     <script src="js/api.js?v=3"></script>
     <script>requireLogin();</script>
-    <script src="js/home.js?v=8" defer></script>
+    <script src="js/home.js?v=9" defer></script>
 </head>
 <body>
 <main class="app">
@@ -33,7 +33,7 @@
         <div class="skeleton"></div>
     </div>
 
-    <!-- one-card states: no expenses, no budget, watch your pace, budget exceeded, error -->
+    <!-- one-card states: watch your pace, budget exceeded, error -->
     <div class="cards" id="state" hidden>
         <section class="card state-card">
             <h2 id="state-heading"></h2>
@@ -45,8 +45,8 @@
     <!-- the normal home; without a budget the runway cards give way to the budget card -->
     <div class="cards" id="runway" hidden>
         <section class="card state-card" id="budget-card" aria-label="Set your budget" hidden>
-            <h2>Set your monthly budget</h2>
-            <p>Your budget is what Expense Runway is built around. Set it to see your daily allowance and how long your money lasts.</p>
+            <h2>Add your budget to start the month</h2>
+            <p>Your budget is what Expense Runway is built around. Add it to see your daily limit and how long your money lasts.</p>
             <a class="btn" href="budget.html">Set budget</a>
         </section>
 
@@ -81,11 +81,6 @@
             </a>
         </section>
 
-        <section class="card state-card" id="empty-card" aria-label="No expenses yet" hidden>
-            <h2>Your month starts here</h2>
-            <p>Add your first expense to start tracking.</p>
-            <a class="btn" href="add-expense.html">Add expense</a>
-        </section>
 
         <section class="card add-card" id="add-card" aria-label="Add expense">
             <a class="add-card__insights" href="insights.html">Get AI insights →</a>
