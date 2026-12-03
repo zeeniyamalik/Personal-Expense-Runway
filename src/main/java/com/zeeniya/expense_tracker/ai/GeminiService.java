@@ -22,12 +22,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.web.client.HttpServerErrorException;
-import org.springframework.web.client.ResourceAccessException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -57,6 +56,12 @@ public class GeminiService {
     // an empty key doesn't stop the app, the AI endpoints just answer 503
     @Value("${gemini.api.key:${GEMINI_API_KEY:}}")
     private String apiKey;
+
+    // tried in this order; one that is busy or gone is skipped (GEMINI_MODELS in .env overrides)
+    private static final String DEFAULT_MODELS = "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3-flash-preview";
+
+    @Value("${gemini.models:" + DEFAULT_MODELS + "}")
+    private String models = DEFAULT_MODELS;
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -277,35 +282,18 @@ public class GeminiService {
             log.warn("Gemini API key is not configured");
             throw new AiUnavailableException("AI service is not available right now. You can add this expense manually.");
         }
-        GeminiResponse response;
-        try {
-            response = restClient
-                    .post()
-                    .uri("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(GeminiResponse.class);
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            log.warn("Gemini quota hit: {}", e.getMessage());
-            throw new AiUnavailableException("AI service is busy right now, try again shortly, or add this expense manually.");
-        } catch (HttpServerErrorException | ResourceAccessException e) {
-            // Gemini overloaded or network timeout
-            log.warn("Gemini unavailable: {}", e.getMessage());
-            throw new AiUnavailableException("AI service is busy right now, try again shortly, or add this expense manually.");
-        } catch (HttpClientErrorException e) {
-            // bad key or model name: our setup, not the user's input, so log the details
-            log.error("Gemini rejected the request: {} {}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw new AiUnavailableException("AI service is not available right now. You can add this expense manually.");
-        } catch (RestClientException e) {
-            // e.g. a timeout halfway through the answer
-            log.warn("Gemini response could not be read: {}", e.getMessage());
+        GeminiResponse response = null;
+        for (String model : modelList()) {
+            response = askModel(model, requestBody);
+            if (response != null) {
+                break;
+            }
+        }
+        if (response == null) {
             throw new AiUnavailableException("AI service is busy right now, try again shortly, or add this expense manually.");
         }
 
-        if (response == null
-                || response.getCandidates() == null
+        if (response.getCandidates() == null
                 || response.getCandidates().isEmpty()
                 || response.getCandidates().get(0).getContent() == null
                 || response.getCandidates().get(0).getContent().getParts() == null
@@ -315,6 +303,34 @@ public class GeminiService {
         }
 
         return response.getCandidates().get(0).getContent().getParts().get(0).getText();
+    }
+
+    // blank entries (empty GEMINI_MODELS, trailing comma) are ignored
+    private List<String> modelList() {
+        List<String> list = Arrays.stream(models.split(",")).map(String::trim).filter(m -> !m.isEmpty()).toList();
+        return list.isEmpty() ? List.of(DEFAULT_MODELS.split(",")) : list;
+    }
+
+    // returns null when this model is busy or gone, so the next one is tried
+    private GeminiResponse askModel(String model, Map<String, Object> requestBody) {
+        try {
+            return restClient
+                    .post()
+                    .uri("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
+                    .header("x-goog-api-key", apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(requestBody)
+                    .retrieve()
+                    .body(GeminiResponse.class);
+        } catch (HttpClientErrorException e) {
+            // quota, model gone or not allowed for this key: the next model may still work
+            log.error("Gemini model {} rejected the request: {} {}", model, e.getStatusCode(), e.getResponseBodyAsString());
+            return null;
+        } catch (RestClientException e) {
+            // overloaded, network timeout or a cut-off answer
+            log.warn("Gemini model {} unavailable: {}", model, e.getMessage());
+            return null;
+        }
     }
 
     private InsightResponse insightMessage(String message) {
