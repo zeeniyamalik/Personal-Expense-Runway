@@ -70,6 +70,58 @@ class ExpenseServiceTest {
         verify(expenseRepository).findByUserId(currentUser.getId());
     }
 
+    private Expense expenseOn(long id, String category, String date) {
+        Expense expense = new Expense(category, new BigDecimal("100.00"), LocalDate.parse(date), "");
+        expense.setId(id);
+        expense.setUser(currentUser);
+        return expense;
+    }
+
+    @Test
+    void getExpenses_withoutFilters_returnsAllNewestFirst() {
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseOn(1, "Food", "2026-10-05"),
+                expenseOn(2, "Travel", "2026-11-10"),
+                expenseOn(3, "Food", "2026-11-10")));
+
+        List<Expense> result = expenseService.getExpenses(currentUser, null, null, null);
+
+        assertThat(result).extracting(Expense::getId).containsExactly(3L, 2L, 1L);
+    }
+
+    @Test
+    void getExpenses_filtersByCategoryIgnoringCase() {
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseOn(1, "Food", "2026-10-05"),
+                expenseOn(2, "Travel", "2026-11-10")));
+
+        List<Expense> result = expenseService.getExpenses(currentUser, "food", null, null);
+
+        assertThat(result).extracting(Expense::getId).containsExactly(1L);
+    }
+
+    @Test
+    void getExpenses_filtersByDateRange_includingBothEnds() {
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseOn(1, "Food", "2026-10-31"),
+                expenseOn(2, "Food", "2026-11-01"),
+                expenseOn(3, "Food", "2026-11-30"),
+                expenseOn(4, "Food", "2026-12-01")));
+
+        List<Expense> result = expenseService.getExpenses(currentUser, null,
+                LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-30"));
+
+        assertThat(result).extracting(Expense::getId).containsExactly(3L, 2L);
+    }
+
+    @Test
+    void getExpenses_rejectsFromAfterTo() {
+        assertThatThrownBy(() -> expenseService.getExpenses(currentUser, null,
+                LocalDate.parse("2026-12-01"), LocalDate.parse("2026-11-01")))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(expenseRepository, never()).findByUserId(any());
+    }
+
     @Test
     void getExpenseById_returnsExpense_ifFound(){
         Expense expense = new Expense("Food", new BigDecimal("500.00"), LocalDate.now(), "");
@@ -202,7 +254,7 @@ class ExpenseServiceTest {
         expense3.setUser(currentUser);
         when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(expense1, expense2, expense3));
 
-        List<CategorySummary> result = expenseService.getCategorySummary(currentUser);
+        List<CategorySummary> result = expenseService.getCategorySummary(currentUser, null);
 
         CategorySummary food = result.stream().filter(c -> c.getCategory().equals("Food")).findFirst().orElseThrow();
         assertThat(food.getTotal()).isEqualByComparingTo("500.00");
@@ -211,10 +263,25 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void getCategorySummary_withMonth_countsOnlyThatMonth_biggestFirst() {
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseOn(1, "Food", "2026-11-02"),
+                expenseOn(2, "Travel", "2026-11-03"),
+                expenseOn(3, "Travel", "2026-11-20"),
+                expenseOn(4, "Food", "2026-10-15")));
+
+        List<CategorySummary> result = expenseService.getCategorySummary(currentUser, YearMonth.of(2026, 11));
+
+        assertThat(result).extracting(CategorySummary::getCategory).containsExactly("Travel", "Food");
+        assertThat(result.get(0).getTotal()).isEqualByComparingTo("200.00");
+        assertThat(result.get(1).getTotal()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
     void getCategorySummary_returnsEmptyList_whenNoExpenseFound(){
         when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of());
 
-        List<CategorySummary> result = expenseService.getCategorySummary(currentUser);
+        List<CategorySummary> result = expenseService.getCategorySummary(currentUser, null);
 
         assertThat(result).isEmpty();
     }
@@ -233,6 +300,8 @@ class ExpenseServiceTest {
         List<MonthlySummary> result = expenseService.getMonthlySummary(currentUser);
 
         assertThat(result).hasSize(2);
+        assertThat(result).extracting(MonthlySummary::getMonth)
+                .containsExactly(currentMonth.minusMonths(1), currentMonth);
         assertThat(result).anySatisfy(summary -> {
             assertThat(summary.getMonth()).isEqualTo(currentMonth);
             assertThat(summary.getTotal()).isEqualByComparingTo("500.00");
@@ -263,6 +332,41 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void getBurnRate_doesNotFlagPace_inTheFirstDaysOfTheMonth() {
+        LocalDate day3 = YearMonth.now().atDay(3);
+        // 5000 in 3 days would project to 51666, far over the 20000 budget
+        stubBurnRate(day3, "20000.00", "5000.00");
+
+        assertThat(expenseService.getBurnRate(currentUser, day3).isOverBudget()).isFalse();
+    }
+
+    @Test
+    void getBurnRate_flagsPace_fromDaySeven() {
+        LocalDate day7 = YearMonth.now().atDay(7);
+        stubBurnRate(day7, "20000.00", "5000.00");
+
+        assertThat(expenseService.getBurnRate(currentUser, day7).isOverBudget()).isTrue();
+    }
+
+    @Test
+    void getBurnRate_flagsOverBudget_inTheFirstDays_whenTheBudgetIsAlreadyUsedUp() {
+        LocalDate day2 = YearMonth.now().atDay(2);
+        stubBurnRate(day2, "20000.00", "20000.00");
+
+        assertThat(expenseService.getBurnRate(currentUser, day2).isOverBudget()).isTrue();
+    }
+
+    private void stubBurnRate(LocalDate spendDate, String budgetAmount, String spentAmount) {
+        YearMonth month = YearMonth.from(spendDate);
+        Budget budget = new Budget(month, new BigDecimal(budgetAmount));
+        Expense expense = new Expense("Shopping", new BigDecimal(spentAmount), spendDate, "");
+        budget.setUser(currentUser);
+        expense.setUser(currentUser);
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(expense));
+        when(budgetRepository.findByMonthAndUserId(month, currentUser.getId())).thenReturn(Optional.of(budget));
+    }
+
+    @Test
     void getBurnRate_flagsBudgetNotSet_whenNoBudgetExistsForCurrentMonth() {
         YearMonth currentMonth = YearMonth.now();
 
@@ -274,36 +378,88 @@ class ExpenseServiceTest {
         assertThat(result.isOverBudget()).isFalse();
     }
 
-    @Test
-    void getForecast_excludesCurrentInProgressMonth() {
-        YearMonth thisMonth = YearMonth.now();
-        Expense m1 = new Expense("Food", new BigDecimal("300.00"), thisMonth.minusMonths(1).atDay(1), "");
-        Expense m2 = new Expense("Food", new BigDecimal("300.00"), thisMonth.minusMonths(2).atDay(1), "");
-        Expense m3 = new Expense("Food", new BigDecimal("300.00"), thisMonth.minusMonths(3).atDay(1), "");
-        Expense current = new Expense("Food", new BigDecimal("999999.00"), LocalDate.now(), null);
-        m1.setUser(currentUser);
-        m2.setUser(currentUser);
-        m3.setUser(currentUser);
-        current.setUser(currentUser);
-
-        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(m1, m2, m3, current));
-
-        List<ForecastResponse> result = expenseService.getForecast(currentUser);
-        ForecastResponse food = result.stream().filter(f -> f.getCategory().equals("Food")).findFirst().orElseThrow();
-        //will exclude current month
-        assertThat(food.getForecast()).isEqualByComparingTo("300.00");
+    private Expense expenseIn(YearMonth month, String category, String amount) {
+        Expense expense = new Expense(category, new BigDecimal(amount), month.atDay(1), "");
+        expense.setUser(currentUser);
+        return expense;
     }
 
     @Test
-    void getForecast_excludesCategoriesWithLessThan3Months() {
+    void getUnusualExpenses_returnsEveryLargeExpenseThisMonth() {
         YearMonth thisMonth = YearMonth.now();
-        Expense onlyOne = new Expense("Rent", new BigDecimal("1000.00"), thisMonth.minusMonths(1).atDay(1), "");
-        onlyOne.setUser(currentUser);
+        Expense big1 = expenseIn(thisMonth, "Shopping", "5000.00");
+        big1.setId(10L);
+        Expense big2 = expenseIn(thisMonth, "Travel", "6000.00");
+        big2.setId(11L);
+        Expense bigLastMonth = expenseIn(thisMonth.minusMonths(1), "Medical", "7000.00");
+        List<Expense> expenses = new ArrayList<>(List.of(big1, big2, bigLastMonth));
+        for (int i = 0; i < 20; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Food", "100.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
 
-        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(onlyOne));
+        List<UnusualExpense> result = expenseService.getUnusualExpenses(currentUser);
 
-        List<ForecastResponse> result = expenseService.getForecast(currentUser);
-        assertThat(result).isEmpty();
+        // last month's large expense is not included
+        assertThat(result).extracting(u -> u.getExpense().getId()).containsExactly(10L, 11L);
+    }
+
+    @Test
+    void getForecast_givesNext3Months_andExcludesCurrentInProgressMonth() {
+        YearMonth thisMonth = YearMonth.now();
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseIn(thisMonth.minusMonths(1), "Food", "300.00"),
+                expenseIn(thisMonth.minusMonths(2), "Food", "300.00"),
+                expenseIn(thisMonth.minusMonths(3), "Food", "300.00"),
+                expenseIn(thisMonth, "Food", "999999.00")));
+
+        ForecastResponse result = expenseService.getForecast(currentUser);
+
+        assertThat(result.getCompletedMonths()).isEqualTo(3);
+        CategoryForecast food = result.getForecasts().get(0);
+        assertThat(food.getCategory()).isEqualTo("Food");
+        assertThat(food.getMonths()).extracting(MonthForecast::getMonth)
+                .containsExactly(thisMonth.plusMonths(1), thisMonth.plusMonths(2), thisMonth.plusMonths(3));
+        assertThat(food.getMonths()).allSatisfy(m -> assertThat(m.getForecast()).isEqualByComparingTo("300.00"));
+    }
+
+    @Test
+    void getForecast_countsAMonthWithoutSpendingAsZero() {
+        YearMonth thisMonth = YearMonth.now();
+        // Food was bought 1 and 3 months ago but not 2 months ago, and long ago in month 6
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseIn(thisMonth.minusMonths(1), "Food", "300.00"),
+                expenseIn(thisMonth.minusMonths(3), "Food", "300.00"),
+                expenseIn(thisMonth.minusMonths(6), "Food", "300.00")));
+
+        ForecastResponse result = expenseService.getForecast(currentUser);
+
+        // (300 + 0 + 300) / 3, the old month 6 expense is not used
+        assertThat(result.getForecasts().get(0).getMonths().get(0).getForecast()).isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void getForecast_withLessThan3FullMonths_returnsEmptyListAndMonthsSoFar() {
+        YearMonth thisMonth = YearMonth.now();
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of(
+                expenseIn(thisMonth.minusMonths(1), "Utilities", "1000.00"),
+                expenseIn(thisMonth, "Food", "50.00")));
+
+        ForecastResponse result = expenseService.getForecast(currentUser);
+
+        assertThat(result.getForecasts()).isEmpty();
+        assertThat(result.getCompletedMonths()).isEqualTo(1);
+        assertThat(result.getMonthsNeeded()).isEqualTo(3);
+    }
+
+    @Test
+    void getForecast_withNoExpenses_hasZeroCompletedMonths() {
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(List.of());
+
+        ForecastResponse result = expenseService.getForecast(currentUser);
+
+        assertThat(result.getForecasts()).isEmpty();
+        assertThat(result.getCompletedMonths()).isZero();
     }
 
     @Test

@@ -4,11 +4,15 @@ import com.zeeniya.expense_tracker.dto.ExpenseRequest;
 import com.zeeniya.expense_tracker.dto.*;
 import com.zeeniya.expense_tracker.entity.Expense;
 import com.zeeniya.expense_tracker.entity.User;
+import com.zeeniya.expense_tracker.service.BudgetAlertService;
 import com.zeeniya.expense_tracker.service.ExpenseService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 
@@ -17,14 +21,20 @@ import java.util.List;
 public class ExpenseController {
 
    private final ExpenseService expenseService;
+   private final BudgetAlertService budgetAlertService;
 
-    public ExpenseController(ExpenseService expenseService) {
+    // alerts are re-checked after every expense change
+    public ExpenseController(ExpenseService expenseService, BudgetAlertService budgetAlertService) {
         this.expenseService = expenseService;
+        this.budgetAlertService = budgetAlertService;
     }
 
     @GetMapping
-    public List<ExpenseResponse> getAllExpenses(@AuthenticationPrincipal User currentUser){
-        return expenseService.getAllExpenses(currentUser)
+    public List<ExpenseResponse> getAllExpenses(@RequestParam(required = false) String category,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                                @AuthenticationPrincipal User currentUser){
+        return expenseService.getExpenses(currentUser, category, from, to)
                 .stream()
                 .map(ExpenseResponse::from)
                 .toList();
@@ -37,24 +47,31 @@ public class ExpenseController {
 
     @PostMapping
     public ExpenseResponse addExpense(@Valid @RequestBody ExpenseRequest request, @AuthenticationPrincipal User currentUser){
-        return ExpenseResponse.from(expenseService.addExpense(request, currentUser));
+        Expense saved = expenseService.addExpense(request, currentUser);
+        budgetAlertService.checkBurnRateAndCreateAlert(currentUser);
+        return ExpenseResponse.from(saved);
     }
 
 
     @PutMapping("/{id}")
     public ExpenseResponse updateExpense(@PathVariable Long id, @Valid @RequestBody ExpenseRequest request, @AuthenticationPrincipal User currentUser) {
-        return ExpenseResponse.from(expenseService.updateExpense(id, request, currentUser));
+        Expense updated = expenseService.updateExpense(id, request, currentUser);
+        budgetAlertService.checkBurnRateAndCreateAlert(currentUser);
+        return ExpenseResponse.from(updated);
     }
 
     @DeleteMapping("/{id}")
     public void deleteExpense(@PathVariable Long id,  @AuthenticationPrincipal User currentUser) {
          expenseService.deleteExpense(id, currentUser);
+         budgetAlertService.checkBurnRateAndCreateAlert(currentUser);
     }
 
 
     @GetMapping("/summary/category")
-    public List<CategorySummary> getCategorySummary(@AuthenticationPrincipal User currentUser) {
-            return expenseService.getCategorySummary(currentUser);
+
+    public List<CategorySummary> getCategorySummary(@RequestParam(required = false) YearMonth month,
+                                                    @AuthenticationPrincipal User currentUser) {
+            return expenseService.getCategorySummary(currentUser, month);
         }
 
     @GetMapping("/summary/monthly")
@@ -68,7 +85,7 @@ public class ExpenseController {
     }
 
     @GetMapping("/forecast")
-    public List<ForecastResponse> getForecast( @AuthenticationPrincipal User currentUser) {
+    public ForecastResponse getForecast( @AuthenticationPrincipal User currentUser) {
         return expenseService.getForecast(currentUser);
     }
 

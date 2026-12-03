@@ -8,6 +8,12 @@ public class ExpenseParseResponse {
     private String note;
     private boolean multipleDetected;
 
+    // set by us, not the AI; drives the "We filed this under ..." note
+    private boolean categoryChanged;
+
+    // for Jackson
+    public ExpenseParseResponse() {}
+
     public ExpenseParseResponse(String category, double amount, String date, String note, boolean multipleDetected) {
         this.category = category;
         this.amount = amount;
@@ -54,6 +60,14 @@ public class ExpenseParseResponse {
 
     public void setMultipleDetected(boolean multipleDetected) {
         this.multipleDetected = multipleDetected;
+    }
+
+    public boolean isCategoryChanged() {
+        return categoryChanged;
+    }
+
+    public void setCategoryChanged(boolean categoryChanged) {
+        this.categoryChanged = categoryChanged;
     }
 
 }

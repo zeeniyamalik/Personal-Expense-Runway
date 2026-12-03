@@ -6,11 +6,12 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(name = "uk_users_username", columnNames = "username"))
 public class User implements UserDetails {
 
     @Id
@@ -32,6 +33,10 @@ public class User implements UserDetails {
 
     @Enumerated(EnumType.STRING)
     private Role role;
+
+    // "Last checked" on the Alerts screen
+    @JsonIgnore
+    private LocalDateTime alertsCheckedAt;
 
     public User(){}
 
@@ -62,6 +67,11 @@ public class User implements UserDetails {
     @Override
     public String getUsername() {
         return email;
+    }
+
+    @JsonIgnore
+    public String getDisplayUsername() {
+        return username;
     }
 
     @Override
@@ -115,6 +125,10 @@ public class User implements UserDetails {
 
     public void setRole(Role role) {
         this.role = role;
+    }
+
+    public LocalDateTime getAlertsCheckedAt() {
+        return alertsCheckedAt;
     }
 
 }

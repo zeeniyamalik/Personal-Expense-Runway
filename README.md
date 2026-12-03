@@ -74,4 +74,4 @@ This project is as much about the process as the output:
 
 ## License
 
-MIT License — feel free to use, modify, or learn from this code.
+All rights reserved. See [LICENSE](LICENSE).

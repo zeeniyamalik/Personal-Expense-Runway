@@ -54,7 +54,11 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(jwtAuthenticationEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/**", "/login.html", "/signup.html", "/css/**", "/js/**").permitAll()
+                // pages are public since the browser doesn't send the JWT for them; api stays protected
+                // error is public so real 404/500s don't show up as 401
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                                "/", "/*.html", "/css/**", "/js/**", "/fonts/**", "/images/**", "/favicon.ico", "/favicon.svg",
+                                "/error", "/api/auth/**").permitAll()
                         .anyRequest().authenticated())
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

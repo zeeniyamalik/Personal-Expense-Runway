@@ -14,10 +14,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
 public class ExpenseService {
+    private static final int MIN_DAYS_FOR_PACE_WARNING = 7;
+
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
 
@@ -31,6 +34,20 @@ public class ExpenseService {
 
     public List<Expense> getAllExpenses(User currentUser) {
         return expenseRepository.findByUserId(currentUser.getId());
+    }
+
+    // null filters are ignored, newest first
+    public List<Expense> getExpenses(User currentUser, String category, LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("\"from\" date must be on or before the \"to\" date.");
+        }
+        return expenseRepository.findByUserId(currentUser.getId())
+                .stream()
+                .filter(e -> category == null || category.isBlank() || e.getCategory().equalsIgnoreCase(category.trim()))
+                .filter(e -> from == null || !e.getDate().isBefore(from))
+                .filter(e -> to == null || !e.getDate().isAfter(to))
+                .sorted(Comparator.comparing(Expense::getDate).thenComparing(Expense::getId).reversed())
+                .toList();
     }
 
     public Expense getExpenseById(Long id, User currentUser) {
@@ -74,7 +91,8 @@ public class ExpenseService {
     //CRUD Operations end
 
     //CATEGORY SUMMARY FEATURE
-    public List<CategorySummary> getCategorySummary(User currentUser) {
+    // month null = all time; biggest first, so the first one "leads"
+    public List<CategorySummary> getCategorySummary(User currentUser, YearMonth month) {
         List<CategorySummary> categorySummary = new ArrayList<>();
         List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
 
@@ -82,6 +100,9 @@ public class ExpenseService {
         BigDecimal totalSpent = BigDecimal.ZERO;
 
         for (Expense expense : expenses) {
+            if (month != null && !YearMonth.from(expense.getDate()).equals(month)) {
+                continue;
+            }
             totalSpent = totalSpent.add(expense.getAmount());
             categoryTotals.merge(expense.getCategory(), expense.getAmount(), BigDecimal::add);
         }
@@ -94,6 +115,7 @@ public class ExpenseService {
 
             categorySummary.add(new CategorySummary(category, total, percentage));
         }
+        categorySummary.sort(Comparator.comparing(CategorySummary::getTotal).reversed());
         return categorySummary;
     }
 
@@ -112,13 +134,19 @@ public class ExpenseService {
         for (Map.Entry<YearMonth, BigDecimal> entry : monthlyTotal.entrySet()) {
             monthlySummaryList.add(new MonthlySummary(entry.getKey(), entry.getValue()));
         }
+        // a HashMap has no order, so sort oldest month first
+        monthlySummaryList.sort(Comparator.comparing(MonthlySummary::getMonth));
         return monthlySummaryList;
     }
 
     //BURN RATE WARNING FEATURE
     public BurnRateWarning getBurnRate(User currentUser) {
+        return getBurnRate(currentUser, LocalDate.now());
+    }
+
+    // the date is a parameter so tests can pick the day of the month
+    BurnRateWarning getBurnRate(User currentUser, LocalDate today) {
         List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
-        LocalDate today = LocalDate.now();
         int daysPassed = today.getDayOfMonth();
         int daysInMonth = today.lengthOfMonth();
         YearMonth currentMonth = YearMonth.from(today);
@@ -140,7 +168,9 @@ public class ExpenseService {
 
         boolean budgetSet = budget != null;
         BigDecimal monthlyBudget = budgetSet ? budget.getAmount() : BigDecimal.ZERO;
-        boolean isOverBudget = budgetSet && projectedTotal.compareTo(monthlyBudget) > 0;
+        // the first days of a month say little about the pace, so wait a week unless the budget is already used up
+        boolean enoughDays = daysPassed >= MIN_DAYS_FOR_PACE_WARNING || spentSoFar.compareTo(monthlyBudget) >= 0;
+        boolean isOverBudget = budgetSet && enoughDays && projectedTotal.compareTo(monthlyBudget) > 0;
 
         // Required daily average
         BigDecimal requiredDailyAverage = null;
@@ -150,26 +180,10 @@ public class ExpenseService {
             requiredDailyAverage = remainingBudget.divide(BigDecimal.valueOf(remainingDays), 2, RoundingMode.HALF_UP);
         }
 
-        // Anomaly detection
-        boolean hasAnomaly = false;
-        String anomalyMessage = null;
-        if (expenses.size() >= 3) {
-            BigDecimal totalAllTime = BigDecimal.ZERO;
-            for (Expense expense : expenses) {
-                totalAllTime = totalAllTime.add(expense.getAmount());
-            }
-            BigDecimal overallAverage = totalAllTime.divide(BigDecimal.valueOf(expenses.size()), 4, RoundingMode.HALF_UP);
-            BigDecimal anomalyThreshold = overallAverage.multiply(BigDecimal.valueOf(3));
-
-            for (Expense expense : thisMonthExpenses) {
-                if (expense.getAmount().compareTo(anomalyThreshold) > 0) {
-                    hasAnomaly = true;
-                    anomalyMessage = "Unusually large expense: Rs." + expense.getAmount() + " on " + expense.getCategory()
-                            + " (your typical expense is around Rs." + overallAverage.setScale(2, RoundingMode.HALF_UP) + ")";
-                    break;
-                }
-            }
-        }
+        // the burn rate only mentions the first one
+        List<UnusualExpense> unusualExpenses = findUnusualExpenses(expenses, thisMonthExpenses);
+        boolean hasAnomaly = !unusualExpenses.isEmpty();
+        String anomalyMessage = hasAnomaly ? unusualExpenses.get(0).getMessage() : null;
 
         return new BurnRateWarning(
                 monthlyBudget,
@@ -180,43 +194,88 @@ public class ExpenseService {
                 budgetSet,
                 requiredDailyAverage,
                 hasAnomaly,
-                anomalyMessage
+                anomalyMessage,
+                today
         );
     }
     //FORECAST FEATURE
-    public List<ForecastResponse> getForecast(User currentUser) {
-        List<ForecastResponse> forecastList = new ArrayList<>();
+    // this month's expenses over 3x the user's average
+    public List<UnusualExpense> getUnusualExpenses(User currentUser) {
         List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
-        Map<String, Map<YearMonth, BigDecimal>> categoryMonthTotals = new HashMap<>();
         YearMonth currentMonth = YearMonth.now();
-        for (Expense expense : expenses) {
-            String category = expense.getCategory();
-            YearMonth month = YearMonth.from(expense.getDate());
+        List<Expense> thisMonthExpenses = expenses.stream()
+                .filter(e -> YearMonth.from(e.getDate()).equals(currentMonth))
+                .toList();
+        return findUnusualExpenses(expenses, thisMonthExpenses);
+    }
 
-            categoryMonthTotals
-                    .computeIfAbsent(category, k -> new HashMap<>())
-                    .merge(month, expense.getAmount(), BigDecimal::add);
+    private List<UnusualExpense> findUnusualExpenses(List<Expense> allExpenses, List<Expense> thisMonthExpenses) {
+        List<UnusualExpense> unusual = new ArrayList<>();
+        // too few expenses to know what is usual
+        if (allExpenses.size() < 3) {
+            return unusual;
         }
+        BigDecimal totalAllTime = BigDecimal.ZERO;
+        for (Expense expense : allExpenses) {
+            totalAllTime = totalAllTime.add(expense.getAmount());
+        }
+        BigDecimal overallAverage = totalAllTime.divide(BigDecimal.valueOf(allExpenses.size()), 4, RoundingMode.HALF_UP);
+        BigDecimal anomalyThreshold = overallAverage.multiply(BigDecimal.valueOf(3));
 
-        for (String category : categoryMonthTotals.keySet()) {
-            Map<YearMonth, BigDecimal> monthMap = categoryMonthTotals.get(category);
-
-            List<YearMonth> completedMonths = new ArrayList<>(monthMap.keySet());
-            completedMonths.removeIf(m -> !m.isBefore(currentMonth));
-            Collections.sort(completedMonths);
-
-            if (completedMonths.size() >= 3) {
-                int size = completedMonths.size();
-
-                BigDecimal total = monthMap.get(completedMonths.get(size - 1))
-                        .add(monthMap.get(completedMonths.get(size - 2)))
-                        .add(monthMap.get(completedMonths.get(size - 3)));
-
-                BigDecimal forecast = total.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP);
-                forecastList.add(new ForecastResponse(category, forecast));
+        for (Expense expense : thisMonthExpenses) {
+            if (expense.getAmount().compareTo(anomalyThreshold) > 0) {
+                String message = "Unusually large expense: Rs." + expense.getAmount() + " on " + expense.getCategory()
+                        + " (your typical expense is around Rs." + overallAverage.setScale(2, RoundingMode.HALF_UP) + ")";
+                unusual.add(new UnusualExpense(expense, message));
             }
         }
-        return forecastList;
+        return unusual;
+    }
+
+    // average of the last 3 full months (a month without spending counts as 0)
+    public static final int FORECAST_MONTHS_NEEDED = 3;
+
+    public ForecastResponse getForecast(User currentUser) {
+        List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
+        YearMonth currentMonth = YearMonth.now();
+
+        // full months since the first expense; the current month doesn't count
+        int completedMonths = 0;
+        Optional<YearMonth> firstMonth = expenses.stream()
+                .map(e -> YearMonth.from(e.getDate()))
+                .min(Comparator.naturalOrder());
+        if (firstMonth.isPresent() && firstMonth.get().isBefore(currentMonth)) {
+            completedMonths = (int) firstMonth.get().until(currentMonth, ChronoUnit.MONTHS);
+        }
+
+        List<CategoryForecast> forecasts = new ArrayList<>();
+        if (completedMonths < FORECAST_MONTHS_NEEDED) {
+            return new ForecastResponse(completedMonths, FORECAST_MONTHS_NEEDED, forecasts);
+        }
+
+        YearMonth firstCounted = currentMonth.minusMonths(FORECAST_MONTHS_NEEDED);
+        Map<String, BigDecimal> categoryTotals = new HashMap<>();
+        for (Expense expense : expenses) {
+            YearMonth month = YearMonth.from(expense.getDate());
+            if (!month.isBefore(firstCounted) && month.isBefore(currentMonth)) {
+                categoryTotals.merge(expense.getCategory(), expense.getAmount(), BigDecimal::add);
+            }
+        }
+
+        for (Map.Entry<String, BigDecimal> entry : categoryTotals.entrySet()) {
+            BigDecimal average = entry.getValue()
+                    .divide(BigDecimal.valueOf(FORECAST_MONTHS_NEEDED), 2, RoundingMode.HALF_UP);
+
+            List<MonthForecast> months = new ArrayList<>();
+            for (int i = 1; i <= 3; i++) {
+                months.add(new MonthForecast(currentMonth.plusMonths(i), average));
+            }
+            forecasts.add(new CategoryForecast(entry.getKey(), months));
+        }
+        // biggest category first
+        forecasts.sort(Comparator.comparing((CategoryForecast f) -> f.getMonths().get(0).getForecast()).reversed());
+
+        return new ForecastResponse(completedMonths, FORECAST_MONTHS_NEEDED, forecasts);
     }
 
 

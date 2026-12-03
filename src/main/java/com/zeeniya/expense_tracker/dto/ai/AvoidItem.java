@@ -25,10 +25,26 @@ public class AvoidItem {
     }
 
     public String getSeverity() {
-        return severity;
+        if (severity == null) {
+            return "medium";
+        }
+        String value = severity.trim().toLowerCase();
+        if (value.equals("low") || value.equals("high")) {
+            return value;
+        }
+        return "medium";
     }
 
     public void setSeverity(String severity) {
         this.severity = severity;
+    }
+
+    // label wording from the Figma design
+    public String getPriorityLabel() {
+        return switch (getSeverity()) {
+            case "low" -> "Low priority";
+            case "high" -> "High priority";
+            default -> "Moderate priority";
+        };
     }
 }

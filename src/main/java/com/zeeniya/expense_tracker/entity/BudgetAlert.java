@@ -12,8 +12,16 @@ public class BudgetAlert {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @JoinColumn(name = "alert_month", unique = true)
+    // not unique: a month can have several alerts
+    @Column(name = "alert_month")
     private YearMonth month;
+
+    // older alerts have no type
+    @Enumerated(EnumType.STRING)
+    private AlertType type;
+
+    // only for UNUSUAL_EXPENSE
+    private Long expenseId;
 
     private String message;
     private boolean dismissed;
@@ -25,16 +33,21 @@ public class BudgetAlert {
 
     public BudgetAlert() {}
 
-    public BudgetAlert(YearMonth month, String message) {
+    public BudgetAlert(YearMonth month, AlertType type, String message, Long expenseId) {
         this.month = month;
+        this.type = type;
         this.message = message;
+        this.expenseId = expenseId;
         this.dismissed = false;
         this.createdAt = LocalDateTime.now();
     }
 
     public Long getId() { return id; }
     public YearMonth getMonth() { return month; }
+    public AlertType getType() { return type; }
+    public Long getExpenseId() { return expenseId; }
     public String getMessage() { return message; }
+    public void setMessage(String message) { this.message = message; }
     public boolean isDismissed() { return dismissed; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 
@@ -48,4 +61,3 @@ public class BudgetAlert {
 
     public void setDismissed(boolean dismissed) { this.dismissed = dismissed; }
 }
-

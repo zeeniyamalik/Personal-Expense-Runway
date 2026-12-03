@@ -1,6 +1,7 @@
 package com.zeeniya.expense_tracker.ai;
 
 import com.zeeniya.expense_tracker.dto.BurnRateWarning;
+import com.zeeniya.expense_tracker.dto.CategoryForecast;
 import com.zeeniya.expense_tracker.dto.CategorySummary;
 import com.zeeniya.expense_tracker.dto.ExpenseRequest;
 import com.zeeniya.expense_tracker.dto.ForecastResponse;
@@ -16,16 +17,16 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.ObjectMapper;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.web.client.HttpServerErrorException;
-import org.springframework.web.client.ResourceAccessException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -52,8 +53,15 @@ public class GeminiService {
               It can distort the daily average, so mention it separately from categories.
             """;
 
-    @Value("${GEMINI_API_KEY}")
+    // an empty key doesn't stop the app, the AI endpoints just answer 503
+    @Value("${gemini.api.key:${GEMINI_API_KEY:}}")
     private String apiKey;
+
+    // tried in this order; one that is busy or gone is skipped (GEMINI_MODELS in .env overrides)
+    private static final String DEFAULT_MODELS = "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3-flash-preview";
+
+    @Value("${gemini.models:" + DEFAULT_MODELS + "}")
+    private String models = DEFAULT_MODELS;
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -65,7 +73,7 @@ public class GeminiService {
         this.expenseService = expenseService;
     }
 
-    // Expense parsing
+    // expense parsing
 
     public ExpenseParseResponse parseExpense(String userInput) {
         String prompt = """
@@ -83,10 +91,10 @@ public class GeminiService {
                 }
                 
                 Rules:
-                1. Category: pick the closest match from this list: Food, Travel, Bills, Shopping, Entertainment, Extra.
-                   Only create a new category if the expense truly does not fit any of them (e.g. "Medical", "Education").
-                   Do not invent a new category just because the wording differs ("groceries" still maps to Food).
-                   Use Title Case for any new category.
+                1. Category: pick the closest match from this list: %s.
+                   Never create a new category. Use exactly one name from the list, spelled as shown
+                   ("groceries" maps to Food, "electricity bill" maps to Utilities).
+                   If nothing fits, use Other.
                 2. Amount: a plain positive number, no currency symbols, no commas, no text.
                    If a range is given ("500-600"), use the higher number.
                    If the amount is missing or unclear, use 0.
@@ -102,13 +110,13 @@ public class GeminiService {
                 
                 Edge cases:
                 - If the input has nothing to do with an expense, still return valid JSON:
-                  category "Extra", amount 0, date today, note briefly explaining the input was unclear, multipleDetected false.
-                
+                  category "Other", amount 0, date today, note briefly explaining the input was unclear, multipleDetected false.
+
                 Today's date is: %s
-                
+
                 User input:
                 %s
-                """.formatted(LocalDate.now(), userInput);
+                """.formatted(String.join(", ", ExpenseCategories.ALL), LocalDate.now(), userInput);
 
         Map<String, Object> schema = Map.of(
                 "type", "OBJECT",
@@ -134,20 +142,26 @@ public class GeminiService {
 
         String rawJson = callGemini(requestBody);
 
+        ExpenseParseResponse parsed;
         try {
-            return objectMapper.readValue(rawJson, ExpenseParseResponse.class);
+            parsed = objectMapper.readValue(rawJson, ExpenseParseResponse.class);
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse Gemini response into ExpenseParseResponse", e);
         }
+
+        // the ai can still answer with a category off the list
+        parsed.setCategoryChanged(ExpenseCategories.isChanged(parsed.getCategory()));
+        parsed.setCategory(ExpenseCategories.toListed(parsed.getCategory()));
+        return parsed;
     }
 
 
-    // Spending insights
+    // spending insights
 
     public InsightResponse getSpendingInsights(User currentUser) {
         BurnRateWarning burnRate = expenseService.getBurnRate(currentUser);
-        List<CategorySummary> categories = expenseService.getCategorySummary(currentUser);
-        List<ForecastResponse> forecast = expenseService.getForecast(currentUser);
+        List<CategorySummary> categories = expenseService.getCategorySummary(currentUser, null);
+        ForecastResponse forecast = expenseService.getForecast(currentUser);
 
         // no expenses, no point calling Gemini
         if (categories.isEmpty()) {
@@ -180,11 +194,12 @@ public class GeminiService {
         }
 
         data.append("\nFORECAST NEXT MONTH BY CATEGORY\n");
-        if (forecast.isEmpty()) {
+        if (forecast.getForecasts().isEmpty()) {
             data.append("Not available yet (needs at least 3 months of history).\n");
         }
-        for (ForecastResponse f : forecast) {
-            data.append(f.getCategory()).append(": ").append(f.getForecast()).append("\n");
+        // all 3 forecast months are the same, so one is enough
+        for (CategoryForecast f : forecast.getForecasts()) {
+            data.append(f.getCategory()).append(": ").append(f.getMonths().get(0).getForecast()).append("\n");
         }
 
         String prompt = """
@@ -246,41 +261,39 @@ public class GeminiService {
                         "responseSchema", schema
                 )
         );
+        String rawJson = callGemini(requestBody);
+        InsightResponse insights;
         try {
-            String rawJson = callGemini(requestBody);
-            return objectMapper.readValue(rawJson, InsightResponse.class);
-        } catch (AiUnavailableException e) {
-            return insightMessage(e.getMessage());
+            insights = objectMapper.readValue(rawJson, InsightResponse.class);
         } catch (Exception e) {
-            log.error("Insights failed", e);
-            return insightMessage("Could not generate insights right now. Please try again.");
+            log.error("Insights answer could not be read: {}", rawJson, e);
+            throw new AiUnavailableException("Could not generate insights right now. Please try again.");
         }
+        if (insights.getAvoid() == null) {
+            insights.setAvoid(new ArrayList<>());
+        }
+        return insights;
     }
 
-    // Helpers
+
 
     private String callGemini(Map<String, Object> requestBody) {
-        GeminiResponse response;
-        try {
-            response = restClient
-                    .post()
-                    .uri("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(GeminiResponse.class);
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            log.warn("Gemini quota hit: {}", e.getMessage());
-            throw new AiUnavailableException("AI service is busy right now, try again shortly, or add this expense manually.");
-        } catch (HttpServerErrorException | ResourceAccessException e) {
-            // Gemini overloaded or network timeout
-            log.warn("Gemini unavailable: {}", e.getMessage());
+        if (apiKey == null || apiKey.isBlank()) {
+            log.warn("Gemini API key is not configured");
+            throw new AiUnavailableException("AI service is not available right now. You can add this expense manually.");
+        }
+        GeminiResponse response = null;
+        for (String model : modelList()) {
+            response = askModel(model, requestBody);
+            if (response != null) {
+                break;
+            }
+        }
+        if (response == null) {
             throw new AiUnavailableException("AI service is busy right now, try again shortly, or add this expense manually.");
         }
 
-        if (response == null
-                || response.getCandidates() == null
+        if (response.getCandidates() == null
                 || response.getCandidates().isEmpty()
                 || response.getCandidates().get(0).getContent() == null
                 || response.getCandidates().get(0).getContent().getParts() == null
@@ -292,6 +305,34 @@ public class GeminiService {
         return response.getCandidates().get(0).getContent().getParts().get(0).getText();
     }
 
+    // blank entries (empty GEMINI_MODELS, trailing comma) are ignored
+    private List<String> modelList() {
+        List<String> list = Arrays.stream(models.split(",")).map(String::trim).filter(m -> !m.isEmpty()).toList();
+        return list.isEmpty() ? List.of(DEFAULT_MODELS.split(",")) : list;
+    }
+
+    // returns null when this model is busy or gone, so the next one is tried
+    private GeminiResponse askModel(String model, Map<String, Object> requestBody) {
+        try {
+            return restClient
+                    .post()
+                    .uri("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
+                    .header("x-goog-api-key", apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(requestBody)
+                    .retrieve()
+                    .body(GeminiResponse.class);
+        } catch (HttpClientErrorException e) {
+            // quota, model gone or not allowed for this key: the next model may still work
+            log.error("Gemini model {} rejected the request: {} {}", model, e.getStatusCode(), e.getResponseBodyAsString());
+            return null;
+        } catch (RestClientException e) {
+            // overloaded, network timeout or a cut-off answer
+            log.warn("Gemini model {} unavailable: {}", model, e.getMessage());
+            return null;
+        }
+    }
+
     private InsightResponse insightMessage(String message) {
         InsightResponse response = new InsightResponse();
         response.setSummary(message);
@@ -299,7 +340,8 @@ public class GeminiService {
         return response;
     }
 
-    public Expense parseAndSaveExpense(String userInput, User currentUser) {
+    // for the review screen: parse and check, nothing is saved
+    public ExpenseParseResponse previewExpense(String userInput) {
         ExpenseParseResponse parsed = parseExpense(userInput);
 
         if (parsed.isMultipleDetected()) {
@@ -311,6 +353,16 @@ public class GeminiService {
         if (parsed.getAmount() <= 0) {
             throw new IllegalArgumentException("Could not detect a valid amount from your input.");
         }
+
+        if (BigDecimal.valueOf(parsed.getAmount()).compareTo(new BigDecimal(ExpenseRequest.MAX_AMOUNT)) > 0) {
+            throw new IllegalArgumentException(ExpenseRequest.MAX_AMOUNT_MESSAGE);
+        }
+
+        return parsed;
+    }
+
+    public Expense parseAndSaveExpense(String userInput, User currentUser) {
+        ExpenseParseResponse parsed = previewExpense(userInput);
 
         ExpenseRequest request = new ExpenseRequest(
                 parsed.getCategory(),

@@ -6,13 +6,15 @@ import java.math.BigDecimal;
 import java.time.YearMonth;
 
 @Entity
+
+@Table(uniqueConstraints = @UniqueConstraint(name = "uk_budget_user_month", columnNames = {"user_id", "budget_month"}))
 public class Budget {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "budget_month", unique = true)
+    @Column(name = "budget_month")
     private YearMonth month;
 
     private BigDecimal amount;
