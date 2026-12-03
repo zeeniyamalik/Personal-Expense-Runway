@@ -54,8 +54,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(jwtAuthenticationEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // pages are public since the browser doesn't send the JWT for them; /api stays protected
-                // /error is public so real 404/500s don't show up as 401
+                // pages are public since the browser doesn't send the JWT for them; api stays protected
+                // error is public so real 404/500s don't show up as 401
                 .authorizeHttpRequests(auth -> auth.requestMatchers(
                                 "/", "/*.html", "/css/**", "/js/**", "/fonts/**", "/images/**", "/favicon.ico", "/favicon.svg",
                                 "/error", "/api/auth/**").permitAll()
