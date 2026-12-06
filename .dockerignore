@@ -1,0 +1,10 @@
+.env
+.git
+.idea
+.mvn
+target
+designs-png
+*.iml
+*.md
+expenses.txt
+.DS_Store
