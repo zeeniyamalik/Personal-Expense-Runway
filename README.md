@@ -1,76 +1,161 @@
-# Expense Tracker
+# Expense Runway
 
-> **Status: In Progress** — Currently a Java console app. Actively being migrated to a full web application with AI-powered features. See [Roadmap](#roadmap) below.
+A personal budget and expense tracker that answers one question: **how long will my money last this month?**
 
-A personal expense tracking application that lets users log expenses by category, view spending history, and get a summary of where their money is going. Built as a learning project to go from a basic console app to a full-stack web application with real-world features like spending forecasts and AI-generated insights.
+Set a monthly budget, log what you spend (by typing a normal sentence or filling in a form), and the app shows your daily limit, your spending pace, and where your money is going. Gemini AI reads your sentences, spots patterns, and gives savings tips.
 
-## Why this project?
+It started as a Java console app and grew, step by step, into a full-stack web app. The commit history shows that progression.
 
-Most expense trackers are either too simple (just a list of numbers) or too complex to build as a learning exercise. This project is meant to grow in stages — starting with core Java fundamentals, then layering on data-driven features (forecasting, budget tracking) and AI integration, and finally converting it into a proper web app. The commit history reflects that progression intentionally.
+## Features
 
-## Current Features (Console App)
+- **Add an expense by sentence**: type "spent 450 on lunch with friends" and Gemini fills in the amount, category, and note for you to check. Manual entry is always there too.
+- **Monthly budget and runway**: daily limit, burn rate, projected month-end total, and a "watch your pace" warning when you are spending too fast.
+- **History**: every expense grouped by day, with month, category, and text filters. Open any expense to edit or delete it.
+- **Analysis**: spending by category, a next-month forecast (average of your last 3 months), and AI insights with things to cut back on.
+- **Alerts**: over-budget and unusual-expense alerts that update after every change.
+- **Accounts**: sign up, log in, edit profile, change password, delete account, and password reset by email (one-time link, expires after 30 minutes).
+- **Built for phones**: every screen is designed at phone width and works in any mobile browser.
 
-- Add an expense with category, amount, date, and a note
-- Choose from predefined categories: Food, Travel, Bills, Shopping, Entertainment, Extra
-- View all logged expenses
-- View a summary of expenses
-- Burn rate warning — tracks daily spend against a monthly budget and warns if you're on track to exceed it before month-end
+## Tech stack
 
-## Planned Features
+| Part | What it uses |
+|---|---|
+| Backend | Java 21, Spring Boot 4 (REST API), Spring Data JPA |
+| Database | MySQL |
+| Security | Spring Security, JWT login tokens, BCrypt passwords |
+| AI | Google Gemini API (tries several models in order if one is busy) |
+| Email | Spring Mail over SMTP (Gmail app password, or Brevo/Resend) |
+| Frontend | Plain HTML, CSS, and JavaScript, served by Spring Boot |
+| Tests | JUnit and Spring Boot Test (71 tests) |
+| Packaging | Docker and Docker Compose |
 
-### Data & Insights
-- [ ] **Next month's forecast** — predicts likely spending per category based on a moving average of the last 3 months
-
-### AI Integration (Claude API)
-- [ ] **Natural-language monthly summary** — a written breakdown of spending patterns, not just raw numbers
-- [ ] **Personalized savings tips** — 2–3 suggestions based on top spending categories
-- [ ] **Auto-categorization** — infer an expense's category from a free-text note instead of manual selection
-
-### Web App Migration
-- [ ] Convert core logic (`Expense`, `ExpenseManager`) into a Spring Boot REST API
-- [ ] Add persistent storage (starting with H2, potentially SQLite/Postgres later)
-- [ ] Build a browser-based frontend (HTML/CSS/JS) to add, view, and summarize expenses
-- [ ] Wire up AI features as backend endpoints called from the frontend
-
-## Tech Stack
-
-**Current:**
-- Java
-- Console I/O (`Scanner`)
-
-**Planned:**
-- Spring Boot (REST API)
-- H2 / SQLite (persistence)
-- HTML, CSS, JavaScript (frontend)
-- Anthropic Claude API (AI features)
-
-## Project Structure
+## How it fits together
 
 ```
-expense-tracker/
-├── Main.java          # Entry point, console menu loop
-├── Expense.java        # Expense model (category, amount, date, note)
-└── ExpenseManager.java # Core logic: add, view, summarize expenses
+Phone or laptop browser
+        │  HTTPS
+        ▼
+Caddy (HTTPS certificate)        ← on the server only
+        │
+        ▼
+Spring Boot app ──── Gemini API (AI features)
+  ├─ HTML/CSS/JS pages            SMTP (reset emails)
+  └─ REST API under /api
+        │
+        ▼
+MySQL database
 ```
-*(Structure will expand as the Spring Boot migration progresses.)*
 
-## Getting Started (Console Version)
+## Run it on your computer
 
+You need **Java 21** and **MySQL**.
+
+1. Create the database:
+   ```sql
+   CREATE DATABASE expense_tracker;
+   ```
+2. Copy the settings file and fill it in:
+   ```bash
+   cp .env.example .env
+   ```
+   `DB_PASSWORD` and `JWT_SECRET` are required. Add `GEMINI_API_KEY` (free from [Google AI Studio](https://aistudio.google.com/apikey)) for the AI features. Everything else is optional and explained in `.env.example`.
+3. Load the settings and start the app:
+   ```bash
+   set -a; source .env; set +a
+   ./mvnw spring-boot:run
+   ```
+4. Open [http://localhost:8080](http://localhost:8080) and sign up.
+
+Tables are created automatically on the first start.
+
+To run the tests (they also need the settings loaded):
 ```bash
-javac Main.java Expense.java ExpenseManager.java
-java Main
+./mvnw test
 ```
 
-Follow the on-screen menu to add expenses, view them, or see a summary.
+## Run it with Docker
 
-## What I'm Learning
+With Docker you don't need Java or MySQL installed: Docker Compose starts the app and its own MySQL database together.
 
-This project is as much about the process as the output:
-- Core Java & OOP design (separating concerns between `Expense`, `ExpenseManager`, and I/O)
-- REST API design and HTTP fundamentals
-- Integrating third-party APIs (Anthropic's Claude API)
-- Full-stack thinking — connecting a Java backend to a browser frontend
-- Iterative development — shipping a working console app first, then evolving it rather than over-engineering from day one
+1. Create `.env` as in step 2 above.
+2. Build and start everything:
+   ```bash
+   docker compose up --build
+   ```
+3. Open [http://localhost:8080](http://localhost:8080).
+
+What is in the setup:
+- **`Dockerfile`**: a two-stage build. Maven builds the jar in the first stage; the final image has only the jar on a small Java 21 runtime and runs as a non-root user.
+- **`docker-compose.yml`**: the app plus MySQL 8.4. The app waits until the database is healthy, and the data is kept in a volume so it survives restarts and rebuilds.
+- **`.dockerignore`**: keeps `.env` and build leftovers out of the image.
+
+Stop it with `Ctrl+C`, or `docker compose down`. Your data stays until you run `docker compose down -v`.
+
+## Deployment
+
+The plan for putting the app online, so anyone can use it from their phone:
+
+1. **A small Linux server (VPS)** runs Docker Compose: the app, MySQL, and **Caddy**, which gets a free HTTPS certificate for the domain automatically.
+2. **GitHub Actions** runs the tests on every push to `main`, builds the Docker image, pushes it to GitHub Container Registry, and tells the server to pull the new image and restart. No manual copying.
+3. **Secrets live only on the server** in its own `.env` (a new `JWT_SECRET`, the real site address in `APP_BASE_URL`), never in git.
+
+Launch checklist used when going online:
+- Fill in the server's `.env`: database password, a new long `JWT_SECRET`, Gemini key, SMTP details, and `APP_BASE_URL` set to the real address (reset links are built from it).
+- For password reset emails with Gmail, turn on 2-Step Verification, create an **App password**, and paste it **without spaces**.
+- After going online, test: sign up, log in, add an expense, a full password reset with a real inbox (the link must open the real site, not localhost, and must not work twice), and adding an expense by sentence.
+
+## Using the app
+
+> **Live demo:** link coming soon.
+
+Once it is online, anyone with the link can use it, no install needed:
+
+1. Open the link in any browser, on a phone or a laptop.
+2. Sign up with an email and a password (8+ characters, with a number and a special character).
+3. Set this month's budget, then add expenses as you spend.
+
+Every account is private: you only ever see your own expenses, budgets, and alerts.
+
+## Project structure
+
+```
+src/main/java/com/zeeniya/expense_tracker/
+├── controller/   REST endpoints (auth, users, expenses, budgets, alerts)
+├── service/      business logic: burn rate, forecasts, alerts, password reset
+├── ai/           Gemini calls: sentence parsing and insights
+├── security/     JWT filter and token handling
+├── mail/         console and SMTP email senders
+├── entity/       database tables (User, Expense, Budget, BudgetAlert, ...)
+├── dto/          request and response shapes for the API
+├── repository/   database queries
+├── exception/    errors returned as clear JSON messages
+└── config/       security and HTTP client setup
+src/main/resources/static/   the frontend (one HTML page + JS file per screen)
+```
+
+## Scope and known limits
+
+This is a portfolio project, not a production finance app. Things it does not do yet, and what the next step would be:
+
+- **Login tokens last 5 hours and there are no refresh tokens.** A production app would use short-lived access tokens plus refresh tokens.
+- **`JWT_SECRET` is a long random string.** Fine for a demo; production should use a properly generated cryptographic key, rotated and stored in a secrets manager.
+- **No email verification at sign-up.** Anyone can sign up with any email address. A production app would send a confirmation link first. (Password reset already avoids revealing whether an account exists.)
+- **AI answers are not guaranteed.** Gemini can answer "503: high demand" when Google is overloaded. The app tries several models in order (`GEMINI_MODELS` in `.env` changes the list) and if all fail it says the AI is not available right now and offers manual entry, which always works.
+- **Password reset emails print in the console** unless SMTP is set up in `.env`. Gmail sends about 500 emails a day and may land in spam; a real launch would switch to an email service like Brevo or Resend (only `.env` changes).
+- **The month-end projection assumes a steady daily rate.** A big bill early in the month (like rent on day 1) pushes the projection up. The pace warning waits until day 7 to soften this.
+- **No rate limiting.** Every AI request uses the owner's Gemini key, so a public launch should add per-user limits and a quota on the key.
+
+## Ideas for later
+
+- **Receipt scanning**: take a photo of a receipt and let Gemini read the amount and category.
+- Refresh tokens and email verification (see above).
+
+## Feedback
+
+Found a bug, have an idea, or something felt confusing? I'd love to hear it.
+
+- Open an issue: [Personal-Expense-Runway issues](https://github.com/zeeniyamalik/Personal-Expense-Runway/issues/new)
+- Please say what you did, what you expected, and what happened instead. A screenshot helps.
 
 ## License
 
