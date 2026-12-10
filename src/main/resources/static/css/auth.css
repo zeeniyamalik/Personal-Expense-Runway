@@ -63,7 +63,16 @@ body {
   z-index: 0;
   pointer-events: none;
 }
-.bg { width: 100%; height: 100%; }   /* .bg is an svg now */
+/* the svg is 150 units bigger on each side (see its viewBox), so the 402 x 874 frame still fills the screen */
+.bg {
+  inset: auto;
+  left: -37.313%;      /* 150 / 402 */
+  top: -17.162%;       /* 150 / 874 */
+  width: 174.627%;     /* 702 / 402 */
+  height: 134.325%;    /* 1174 / 874 */
+  filter: blur(6.468cqw);   /* the old SVG blur of 26 units: 26 / 402 of the width */
+  will-change: transform;   /* own layer, so phones blur it on the GPU */
+}
 
 .blob {
   fill: none;
