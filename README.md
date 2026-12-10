@@ -6,6 +6,10 @@ Set a monthly budget, log what you spend (by typing a normal sentence or filling
 
 It started as a Java console app and grew, step by step, into a full-stack web app. The commit history shows that progression.
 
+**Try it live: [expense-runway.onrender.com](https://expense-runway.onrender.com)**
+
+> ⏳ **The first load can take 2–3 minutes.** The app runs on free hosting that goes to sleep when nobody has used it for a while. The first visit wakes it up; after that it is fast.
+
 ## Features
 
 - **Add an expense by sentence**: type "spent 450 on lunch with friends" and Gemini fills in the amount, category, and note for you to check. Manual entry is always there too.
@@ -21,29 +25,27 @@ It started as a Java console app and grew, step by step, into a full-stack web a
 | Part | What it uses |
 |---|---|
 | Backend | Java 21, Spring Boot 4 (REST API), Spring Data JPA |
-| Database | MySQL |
+| Database | MySQL (locally), TiDB Cloud, which is MySQL-compatible (live site) |
 | Security | Spring Security, JWT login tokens, BCrypt passwords |
 | AI | Google Gemini API (tries several models in order if one is busy) |
 | Email | Spring Mail over SMTP (Gmail app password, or Brevo/Resend) |
 | Frontend | Plain HTML, CSS, and JavaScript, served by Spring Boot |
 | Tests | JUnit and Spring Boot Test (71 tests) |
 | Packaging | Docker and Docker Compose |
+| Hosting | Render (runs the Docker image, free plan) |
 
 ## How it fits together
 
 ```
 Phone or laptop browser
-        │  HTTPS
+        │  HTTPS (handled by Render)
         ▼
-Caddy (HTTPS certificate)        ← on the server only
-        │
-        ▼
-Spring Boot app ──── Gemini API (AI features)
-  ├─ HTML/CSS/JS pages            SMTP (reset emails)
+Spring Boot app in a Docker container ──── Gemini API (AI features)
+  ├─ HTML/CSS/JS pages                       SMTP (reset emails)
   └─ REST API under /api
-        │
+        │  encrypted connection
         ▼
-MySQL database
+TiDB Cloud database (MySQL on your own computer)
 ```
 
 ## Run it on your computer
@@ -93,22 +95,26 @@ Stop it with `Ctrl+C`, or `docker compose down`. Your data stays until you run `
 
 ## Deployment
 
-The plan for putting the app online, so anyone can use it from their phone:
+The live site runs on two free services:
 
-1. **A small Linux server (VPS)** runs Docker Compose: the app, MySQL, and **Caddy**, which gets a free HTTPS certificate for the domain automatically.
-2. **GitHub Actions** runs the tests on every push to `main`, builds the Docker image, pushes it to GitHub Container Registry, and tells the server to pull the new image and restart. No manual copying.
-3. **Secrets live only on the server** in its own `.env` (a new `JWT_SECRET`, the real site address in `APP_BASE_URL`), never in git.
+- **[Render](https://render.com)** builds the app from this repo's `Dockerfile` and runs it, with HTTPS included. Every push to the deployed branch builds and deploys the new version automatically.
+- **[TiDB Cloud](https://tidbcloud.com)** hosts the database. It speaks the MySQL protocol, so the app connects with the normal MySQL driver over an encrypted connection (`sslMode=VERIFY_IDENTITY`). The app creates the tables itself on the first start.
 
-Launch checklist used when going online:
-- Fill in the server's `.env`: database password, a new long `JWT_SECRET`, Gemini key, SMTP details, and `APP_BASE_URL` set to the real address (reset links are built from it).
-- For password reset emails with Gmail, turn on 2-Step Verification, create an **App password**, and paste it **without spaces**.
-- After going online, test: sign up, log in, add an expense, a full password reset with a real inbox (the link must open the real site, not localhost, and must not work twice), and adding an expense by sentence.
+How it was set up:
+1. Create a free TiDB Cloud cluster, run `CREATE DATABASE expense_tracker;`, generate a password, and allow connections from any IP (the free host has no fixed address; the password and encryption protect it).
+2. On Render, create a **Web Service** from the GitHub repo with the **Docker** runtime and the **Free** instance type.
+3. Add the settings as Render **environment variables** (never in git): `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, a new long `JWT_SECRET`, `GEMINI_API_KEY` (required, the app will not start without it), the `MAIL_*` values, and `APP_BASE_URL` set to the live address (reset links are built from it).
+4. After it went live: sign up, log in, add an expense, add one by sentence, and do a full password reset with a real inbox (the link must open the live site, not localhost).
+
+The free plan has 512 MB of memory, so the `Dockerfile` caps Java's memory use (`-XX:MaxRAMPercentage=75`) and uses a small garbage collector.
 
 ## Using the app
 
-> **Live demo:** link coming soon.
+> **Live demo: [expense-runway.onrender.com](https://expense-runway.onrender.com)**
+>
+> ⏳ If nobody has used it for a while, the first load takes 2–3 minutes while the free server wakes up. Please wait, it is not broken.
 
-Once it is online, anyone with the link can use it, no install needed:
+Anyone with the link can use it, no install needed:
 
 1. Open the link in any browser, on a phone or a laptop.
 2. Sign up with an email and a password (8+ characters, with a number and a special character).
@@ -144,6 +150,7 @@ This is a portfolio project, not a production finance app. Things it does not do
 - **Password reset emails print in the console** unless SMTP is set up in `.env`. Gmail sends about 500 emails a day and may land in spam; a real launch would switch to an email service like Brevo or Resend (only `.env` changes).
 - **The month-end projection assumes a steady daily rate.** A big bill early in the month (like rent on day 1) pushes the projection up. The pace warning waits until day 7 to soften this.
 - **No rate limiting.** Every AI request uses the owner's Gemini key, so a public launch should add per-user limits and a quota on the key.
+- **Free hosting sleeps.** Render's free plan stops the app after about 15 minutes without visitors, so the next visit waits 2–3 minutes while it starts again. A paid plan or an always-on server would remove the wait.
 
 ## Ideas for later
 
