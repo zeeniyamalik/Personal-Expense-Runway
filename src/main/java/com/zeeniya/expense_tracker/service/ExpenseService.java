@@ -5,10 +5,12 @@ import com.zeeniya.expense_tracker.entity.Budget;
 import com.zeeniya.expense_tracker.entity.Expense;
 import com.zeeniya.expense_tracker.entity.User;
 import com.zeeniya.expense_tracker.exception.ResourceNotFoundException;
+import com.zeeniya.expense_tracker.repository.BudgetAlertRepository;
 import com.zeeniya.expense_tracker.repository.BudgetRepository;
 import com.zeeniya.expense_tracker.repository.ExpenseRepository;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,11 +25,14 @@ public class ExpenseService {
 
     private final ExpenseRepository expenseRepository;
     private final BudgetRepository budgetRepository;
+    private final BudgetAlertRepository budgetAlertRepository;
 
 
-    public ExpenseService(ExpenseRepository expenseRepository, BudgetRepository budgetRepository) {
+    public ExpenseService(ExpenseRepository expenseRepository, BudgetRepository budgetRepository,
+                          BudgetAlertRepository budgetAlertRepository) {
         this.expenseRepository = expenseRepository;
         this.budgetRepository = budgetRepository;
+        this.budgetAlertRepository = budgetAlertRepository;
     }
 
     //CRUD Operations start
@@ -67,8 +72,11 @@ public class ExpenseService {
         return expenseRepository.save(expense);
     }
 
+    // its alerts go with it, dismissed ones too
+    @Transactional
     public void deleteExpense(Long id, User currentUser) {
         Expense existingExpense = getExpenseById(id, currentUser);
+        budgetAlertRepository.deleteByExpenseIdAndUserId(id, currentUser.getId());
         expenseRepository.delete(existingExpense);
     }
 
@@ -172,7 +180,7 @@ public class ExpenseService {
         boolean enoughDays = daysPassed >= MIN_DAYS_FOR_PACE_WARNING || spentSoFar.compareTo(monthlyBudget) >= 0;
         boolean isOverBudget = budgetSet && enoughDays && projectedTotal.compareTo(monthlyBudget) > 0;
 
-        // Required daily average
+        // required daily average
         BigDecimal requiredDailyAverage = null;
         if (budgetSet) {
             int remainingDays = daysInMonth - daysPassed + 1;
@@ -181,7 +189,7 @@ public class ExpenseService {
         }
 
         // the burn rate only mentions the first one
-        List<UnusualExpense> unusualExpenses = findUnusualExpenses(expenses, thisMonthExpenses);
+        List<UnusualExpense> unusualExpenses = findUnusualExpenses(expenses, thisMonthExpenses, budget);
         boolean hasAnomaly = !unusualExpenses.isEmpty();
         String anomalyMessage = hasAnomaly ? unusualExpenses.get(0).getMessage() : null;
 
@@ -199,37 +207,85 @@ public class ExpenseService {
         );
     }
     //FORECAST FEATURE
-    // this month's expenses over 3x the user's average
+    // this month's expenses over 3x their typical size and over that day's daily limit
     public List<UnusualExpense> getUnusualExpenses(User currentUser) {
         List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
         YearMonth currentMonth = YearMonth.now();
         List<Expense> thisMonthExpenses = expenses.stream()
                 .filter(e -> YearMonth.from(e.getDate()).equals(currentMonth))
                 .toList();
-        return findUnusualExpenses(expenses, thisMonthExpenses);
+        Budget budget = budgetRepository.findByMonthAndUserId(currentMonth, currentUser.getId()).orElse(null);
+        return findUnusualExpenses(expenses, thisMonthExpenses, budget);
     }
 
-    private List<UnusualExpense> findUnusualExpenses(List<Expense> allExpenses, List<Expense> thisMonthExpenses) {
+    // fewer past expenses than x in a category, compare with all expenses instead
+    private static final int MIN_EXPENSES_FOR_TYPICAL = 3;
+
+    private List<UnusualExpense> findUnusualExpenses(List<Expense> allExpenses, List<Expense> thisMonthExpenses, Budget budget) {
         List<UnusualExpense> unusual = new ArrayList<>();
         // too few expenses to know what is usual
-        if (allExpenses.size() < 3) {
+        if (allExpenses.size() < MIN_EXPENSES_FOR_TYPICAL) {
             return unusual;
         }
-        BigDecimal totalAllTime = BigDecimal.ZERO;
-        for (Expense expense : allExpenses) {
-            totalAllTime = totalAllTime.add(expense.getAmount());
-        }
-        BigDecimal overallAverage = totalAllTime.divide(BigDecimal.valueOf(allExpenses.size()), 4, RoundingMode.HALF_UP);
-        BigDecimal anomalyThreshold = overallAverage.multiply(BigDecimal.valueOf(3));
-
         for (Expense expense : thisMonthExpenses) {
-            if (expense.getAmount().compareTo(anomalyThreshold) > 0) {
-                String message = "Unusually large expense: Rs." + expense.getAmount() + " on " + expense.getCategory()
-                        + " (your typical expense is around Rs." + overallAverage.setScale(2, RoundingMode.HALF_UP) + ")";
-                unusual.add(new UnusualExpense(expense, message));
+            // compared with the user's other expenses, never with itself
+            List<Expense> others = allExpenses.stream().filter(e -> e != expense).toList();
+            List<Expense> sameCategory = others.stream()
+                    .filter(e -> e.getCategory().equalsIgnoreCase(expense.getCategory()))
+                    .toList();
+            boolean byCategory = sameCategory.size() >= MIN_EXPENSES_FOR_TYPICAL;
+            BigDecimal typical = typicalAmount(byCategory ? sameCategory : others);
+            if (expense.getAmount().compareTo(typical.multiply(BigDecimal.valueOf(3))) <= 0) {
+                continue;
             }
+            BigDecimal dailyLimit = budget == null ? null : dailyLimitOn(expense.getDate(), budget, thisMonthExpenses);
+            if (dailyLimit != null && expense.getAmount().compareTo(dailyLimit) <= 0) {
+                continue;
+            }
+            String typicalOf = byCategory ? expense.getCategory().toLowerCase(Locale.ROOT) + " expense" : "expense";
+            String message = "Unusually large expense: Rs." + expense.getAmount() + " on " + expense.getCategory()
+                    + " (your typical " + typicalOf + " is around Rs." + typical.setScale(2, RoundingMode.HALF_UP)
+                    + (dailyLimit == null ? "" : ", your daily limit was Rs." + dailyLimit.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)) + ")";
+            unusual.add(new UnusualExpense(expense, message));
         }
         return unusual;
+    }
+
+    // average without the unusual ones, so one big expense cant hide another
+    private static BigDecimal typicalAmount(List<Expense> expenses) {
+        List<Expense> usual = expenses;
+        BigDecimal typical = average(usual);
+        while (true) {
+            BigDecimal threshold = typical.multiply(BigDecimal.valueOf(3));
+            List<Expense> belowThreshold = usual.stream()
+                    .filter(e -> e.getAmount().compareTo(threshold) <= 0)
+                    .toList();
+            if (belowThreshold.size() == usual.size()) {
+                return typical;
+            }
+            usual = belowThreshold;
+            typical = average(usual);
+        }
+    }
+
+    // the daily limit that morning: budget left before that day, spread over the days left
+    private static BigDecimal dailyLimitOn(LocalDate day, Budget budget, List<Expense> monthExpenses) {
+        BigDecimal spentBefore = BigDecimal.ZERO;
+        for (Expense expense : monthExpenses) {
+            if (expense.getDate().isBefore(day)) {
+                spentBefore = spentBefore.add(expense.getAmount());
+            }
+        }
+        int daysLeft = day.lengthOfMonth() - day.getDayOfMonth() + 1;
+        return budget.getAmount().subtract(spentBefore).divide(BigDecimal.valueOf(daysLeft), 2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal average(List<Expense> expenses) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Expense expense : expenses) {
+            total = total.add(expense.getAmount());
+        }
+        return total.divide(BigDecimal.valueOf(expenses.size()), 4, RoundingMode.HALF_UP);
     }
 
     // average of the last 3 full months (a month without spending counts as 0)
@@ -239,7 +295,7 @@ public class ExpenseService {
         List<Expense> expenses = expenseRepository.findByUserId(currentUser.getId());
         YearMonth currentMonth = YearMonth.now();
 
-        // full months since the first expense; the current month doesn't count
+        // full months since the first expense; the current month doesnt count
         int completedMonths = 0;
         Optional<YearMonth> firstMonth = expenses.stream()
                 .map(e -> YearMonth.from(e.getDate()))

@@ -38,26 +38,29 @@ let burnInfo = null;
 function alertCard(alert) {
   const kind = KINDS[alert.type] || KINDS.UNUSUAL_EXPENSE;
   const card = el('section', 'card state-card alert');
-  const close = el('button', 'alert__x');
+  const close = el('button', 'btn btn--ghost', 'Dismiss');
   close.type = 'button';
-  close.setAttribute('aria-label', 'Dismiss alert');
-  close.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>';
   const error = el('p', 'error');
   error.hidden = true;
-  card.append(close, el('p', 'label', kind.label), el('h2', 'alert__title', kind.heading), el('p', 'alert__msg', tidyAmounts(alert.message)), el('p', 'card__small', kind.note));
+  card.append(el('p', 'label', kind.label), el('h2', 'alert__title', kind.heading), el('p', 'alert__msg', tidyAmounts(alert.message)), el('p', 'card__small', kind.note));
   const action = kind.action(alert);
   if (action) {
     const link = el('a', 'btn', action.text);
     link.href = action.href;
     card.append(link);
   }
-  card.append(error);
+  card.append(close, error);
 
   close.addEventListener('click', async () => {
     close.disabled = true;
     error.hidden = true;
     try {
-      await api('/alerts/' + alert.id + '/dismiss', { method: 'PUT' });
+      try {
+        await api('/alerts/' + alert.id + '/dismiss', { method: 'PUT' });
+      } catch (err) {
+        // 404: the server already removed it (its expense was deleted)
+        if (!err || err.status !== 404) throw err;
+      }
       card.inert = true; // no clicks while it fades
       card.classList.add('is-leaving');
       active = active.filter((a) => a.id !== alert.id);
@@ -114,5 +117,8 @@ async function load() {
     });
   }
 }
+
+// back from a deleted expense can restore this page from the cache; reload for fresh alerts
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 load();

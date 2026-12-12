@@ -186,4 +186,7 @@ async function load() {
   }
 }
 
+// back from another page can restore this one from the cache; reload for a fresh alert count
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+
 load();

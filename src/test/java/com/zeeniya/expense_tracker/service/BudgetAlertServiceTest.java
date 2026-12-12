@@ -189,6 +189,19 @@ class BudgetAlertServiceTest {
     }
 
     @Test
+    void check_refreshesActiveUnusualMessage_whenNumbersChange() {
+        BudgetAlert active = alert(AlertType.UNUSUAL_EXPENSE, 7L);
+        when(budgetAlertRepository.findByMonthAndDismissedFalseAndUserId(currentMonth, 1L)).thenReturn(List.of(active));
+        when(budgetAlertRepository.existsByTypeAndExpenseIdAndUserId(AlertType.UNUSUAL_EXPENSE, 7L, 1L)).thenReturn(true);
+        when(expenseService.getBurnRate(currentUser)).thenReturn(burnRate(false));
+        when(expenseService.getUnusualExpenses(currentUser)).thenReturn(List.of(unusual(7L)));
+
+        budgetAlertService.checkBurnRateAndCreateAlert(currentUser);
+
+        assertThat(savedAlerts(1).get(0).getMessage()).isEqualTo("Unusually large expense: Rs.9000.00 on Shopping");
+    }
+
+    @Test
     void check_recordsLastCheckedTime() {
         when(expenseService.getBurnRate(currentUser)).thenReturn(burnRate(false));
 
@@ -243,5 +256,18 @@ class BudgetAlertServiceTest {
 
         verify(expenseService).getBurnRate(currentUser);
         verify(expenseService).getBurnRate(otherUser);
+    }
+
+    @Test
+    void checkBurnRateForAllUsers_keepsGoing_whenOneUserFails() {
+        User otherUser = new User("other@example.com", "other", "Other User", "password", Role.USER);
+        otherUser.setId(2L);
+        when(userRepository.findAll()).thenReturn(List.of(currentUser, otherUser));
+        when(expenseService.getBurnRate(currentUser)).thenThrow(new RuntimeException("boom"));
+        when(expenseService.getBurnRate(otherUser)).thenReturn(burnRate(false));
+
+        budgetAlertService.checkBurnRateAndCreateAlertsForAllUsers();
+
+        verify(userRepository).updateAlertsCheckedAt(eq(2L), any());
     }
 }

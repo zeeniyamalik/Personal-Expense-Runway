@@ -10,6 +10,7 @@ import java.util.*;
 public interface BudgetAlertRepository extends JpaRepository<BudgetAlert, Long> {
     Optional<BudgetAlert> findByIdAndUserId(Long id, Long userId);
     void deleteByUserId(Long userId);
+    void deleteByExpenseIdAndUserId(Long expenseId, Long userId);
     void deleteByMonthAndTypeAndUserId(YearMonth month, AlertType type, Long userId);
     List<BudgetAlert> findByMonthAndDismissedFalseAndUserId(YearMonth month, Long userId);
 

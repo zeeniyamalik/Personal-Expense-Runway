@@ -8,6 +8,7 @@ import com.zeeniya.expense_tracker.entity.Role;
 import com.zeeniya.expense_tracker.entity.User;
 import com.zeeniya.expense_tracker.exception.ResourceNotFoundException;
 
+import com.zeeniya.expense_tracker.repository.BudgetAlertRepository;
 import com.zeeniya.expense_tracker.repository.BudgetRepository;
 import com.zeeniya.expense_tracker.repository.ExpenseRepository;
 
@@ -40,6 +41,9 @@ class ExpenseServiceTest {
 
     @Mock
     private BudgetRepository budgetRepository;
+
+    @Mock
+    private BudgetAlertRepository budgetAlertRepository;
 
     @InjectMocks
     private ExpenseService expenseService;
@@ -235,6 +239,15 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void deleteExpense_removesItsAlerts() {
+        when(expenseRepository.findByIdAndUserId(1L, currentUser.getId())).thenReturn(Optional.of(sampleExpense));
+
+        expenseService.deleteExpense(1L, currentUser);
+
+        verify(budgetAlertRepository).deleteByExpenseIdAndUserId(1L, currentUser.getId());
+    }
+
+    @Test
     void deleteExpense_throwsResourceNotFoundException_whenNotFound() {
         when(expenseRepository.findByIdAndUserId(99L, currentUser.getId())).thenReturn(Optional.empty());
 
@@ -402,6 +415,146 @@ class ExpenseServiceTest {
 
         // last month's large expense is not included
         assertThat(result).extracting(u -> u.getExpense().getId()).containsExactly(10L, 11L);
+    }
+
+    // shopping 15,000 used to raise the average enough to hide petrol 5,000
+    @Test
+    void getUnusualExpenses_oneBigExpenseDoesNotHideAnother() {
+        YearMonth thisMonth = YearMonth.now();
+        Expense shopping = expenseIn(thisMonth, "Shopping", "15000.00");
+        shopping.setId(10L);
+        Expense petrol = expenseIn(thisMonth, "Petrol", "5000.00");
+        petrol.setId(11L);
+        List<Expense> expenses = new ArrayList<>(List.of(shopping, petrol));
+        for (int i = 0; i < 4; i++) {
+            expenses.add(expenseIn(thisMonth, "Food", "500.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+
+        assertThat(expenseService.getUnusualExpenses(currentUser))
+                .extracting(u -> u.getExpense().getId()).containsExactly(10L, 11L);
+        assertThat(expenseService.getUnusualExpenses(currentUser).get(1).getMessage())
+                .contains("typical expense is around Rs.500.00");
+
+        // deleting shopping doesn't change whether petrol is unusual
+        expenses.remove(shopping);
+        assertThat(expenseService.getUnusualExpenses(currentUser))
+                .extracting(u -> u.getExpense().getId()).containsExactly(11L);
+    }
+
+    // petrol is compared with past petrol, not with small food expenses
+    @Test
+    void getUnusualExpenses_usesTheCategorysTypicalAmount() {
+        YearMonth thisMonth = YearMonth.now();
+        Expense petrol = expenseIn(thisMonth, "Petrol", "5000.00");
+        petrol.setId(11L);
+        List<Expense> expenses = new ArrayList<>(List.of(petrol));
+        for (int i = 0; i < 3; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Petrol", "4000.00"));
+        }
+        for (int i = 0; i < 10; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Food", "500.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+
+        assertThat(expenseService.getUnusualExpenses(currentUser)).isEmpty();
+    }
+
+    @Test
+    void getUnusualExpenses_flagsLargeExpenseAgainstItsOwnCategory() {
+        YearMonth thisMonth = YearMonth.now();
+        Expense shopping = expenseIn(thisMonth, "Shopping", "15000.00");
+        shopping.setId(10L);
+        List<Expense> expenses = new ArrayList<>(List.of(shopping));
+        for (int i = 0; i < 3; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Shopping", "2000.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+
+        List<UnusualExpense> result = expenseService.getUnusualExpenses(currentUser);
+
+        assertThat(result).extracting(u -> u.getExpense().getId()).containsExactly(10L);
+        assertThat(result.get(0).getMessage()).contains("typical shopping expense is around Rs.2000.00");
+    }
+
+    @Test
+    void getUnusualExpenses_needsToBeOverThatDaysDailyLimit() {
+        YearMonth thisMonth = YearMonth.now();
+        Expense petrol = expenseIn(thisMonth, "Petrol", "5000.00");
+        List<Expense> expenses = new ArrayList<>(List.of(petrol));
+        for (int i = 0; i < 4; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Food", "500.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+
+        // daily limit on the 1st = budget / days in month
+        int days = thisMonth.lengthOfMonth();
+        Budget roomy = new Budget(thisMonth, BigDecimal.valueOf(6000L * days));
+        when(budgetRepository.findByMonthAndUserId(thisMonth, currentUser.getId())).thenReturn(Optional.of(roomy));
+        assertThat(expenseService.getUnusualExpenses(currentUser)).isEmpty();
+
+        Budget tight = new Budget(thisMonth, BigDecimal.valueOf(1000L * days));
+        when(budgetRepository.findByMonthAndUserId(thisMonth, currentUser.getId())).thenReturn(Optional.of(tight));
+        assertThat(expenseService.getUnusualExpenses(currentUser)).singleElement()
+                .satisfies(u -> assertThat(u.getMessage()).contains("daily limit was Rs.1000.00"));
+    }
+
+    @Test
+    void getUnusualExpenses_showsZeroLimit_whenBudgetIsUsedUp() {
+        YearMonth thisMonth = YearMonth.now();
+        Expense earlier = new Expense("Rent", new BigDecimal("30000.00"), thisMonth.atDay(1), "");
+        Expense petrol = new Expense("Petrol", new BigDecimal("5000.00"), thisMonth.atDay(2), "");
+        List<Expense> expenses = new ArrayList<>(List.of(earlier, petrol));
+        for (int i = 0; i < 6; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Food", "500.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+        when(budgetRepository.findByMonthAndUserId(thisMonth, currentUser.getId()))
+                .thenReturn(Optional.of(new Budget(thisMonth, new BigDecimal("20000.00"))));
+
+        assertThat(expenseService.getUnusualExpenses(currentUser))
+                .filteredOn(u -> u.getExpense() == petrol).singleElement()
+                .satisfies(u -> assertThat(u.getMessage()).contains("daily limit was Rs.0.00)"));
+    }
+
+    // spending earlier in the month lowers that day's limit
+    @Test
+    void getUnusualExpenses_dailyLimitCountsOnlyEarlierDays() {
+        YearMonth thisMonth = YearMonth.now();
+        LocalDate day2 = thisMonth.atDay(2);
+        Expense earlier = new Expense("Rent", new BigDecimal("30000.00"), thisMonth.atDay(1), "");
+        Expense petrol = new Expense("Petrol", new BigDecimal("5000.00"), day2, "");
+        List<Expense> expenses = new ArrayList<>(List.of(earlier, petrol));
+        for (int i = 0; i < 6; i++) {
+            expenses.add(expenseIn(thisMonth.minusMonths(1), "Food", "500.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+        int daysLeft = thisMonth.lengthOfMonth() - 1;
+        // 6,000 a day before rent; rent leaves 30,000 less to spread
+        Budget budget = new Budget(thisMonth, BigDecimal.valueOf(30000L + 6000L * daysLeft));
+        when(budgetRepository.findByMonthAndUserId(thisMonth, currentUser.getId())).thenReturn(Optional.of(budget));
+        assertThat(expenseService.getUnusualExpenses(currentUser)).extracting(UnusualExpense::getExpense)
+                .contains(earlier).doesNotContain(petrol);
+
+        Budget smaller = new Budget(thisMonth, BigDecimal.valueOf(30000L + 4000L * daysLeft));
+        when(budgetRepository.findByMonthAndUserId(thisMonth, currentUser.getId())).thenReturn(Optional.of(smaller));
+        assertThat(expenseService.getUnusualExpenses(currentUser)).extracting(UnusualExpense::getExpense)
+                .contains(petrol);
+    }
+
+    @Test
+    void getUnusualExpenses_flagsNothing_whenSpendingIsEven() {
+        YearMonth thisMonth = YearMonth.now();
+        List<Expense> expenses = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            expenses.add(expenseIn(thisMonth, "Food", "300.00"));
+        }
+        for (int i = 0; i < 6; i++) {
+            expenses.add(expenseIn(thisMonth, "Groceries", "3000.00"));
+        }
+        when(expenseRepository.findByUserId(currentUser.getId())).thenReturn(expenses);
+
+        assertThat(expenseService.getUnusualExpenses(currentUser)).isEmpty();
     }
 
     @Test
